@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""One reviewed FM-1 build. No caller-supplied offsets or executable code."""
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+import json
+import re
+import zlib
+import quickjs
+
+FLASH, PAGE = 0x100000, 0x1000
+APP, AREA_SIZE, SAMPLES = 0x4000, 474838, 0x49400
+SLOT, END = 0x97000, 0x9F000
+# Only these sectors differ in this particular pair of application images.
+HEADER = (APP,)
+BODY = tuple(range(0x1A000, 0x4A000, PAGE))
+RADIO = tuple(range(SLOT, END, PAGE))
+PROFILE = {
+    'model': 'FM-1',
+    'bootloader': 'm-bootloader 3.1-f71b87f (fm1)',
+    'flash': '0x856014',
+}
+IDENTITY = (*PROFILE, 'unit id', 'chip key')
+HASH = {
+    'original.area': '8c6e4344ed76a22bca27de8ac4a51e4489d840eb33542c7a7a48f839232df828',
+    'fw.area': '81e61821f4f9ab119c264d4311c604bf14079e115ba37f152ed53182db53b794',
+    'projects.slot': '32acabdc44a7f8aaefb08a7b2cd8f5d2b21dd1606eb6b4a2c4c9bd00b56f8f2e',
+    'fwpkg.js': '9259170b36f0d25ea28ffe1c6ccd8d7f96cf667d02dbd1c7c85a49e606ffc216',
+    'M-Flasher.exe': 'e268adff8826748231ef34db2b1bca7940e6b247f74a0082851abe21cf7c8b22',
+}
+
+
+class Refused(Exception):
+    """Do not continue with this plan."""
+
+
+def require(ok, message):
+    if not ok:
+        raise Refused(message)
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def checked(path):
+    data = path.read_bytes()
+    require(digest(data) == HASH[path.name], f'Изменён компонент {path.name}. Запуск отменён.')
+    return data
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    raw: bytes
+    meta: dict
+
+    def __post_init__(self):
+        m = self.meta
+        require(isinstance(m, dict) and m.get('tool') == 'm-flasher 0.12.1',
+                'Неизвестный формат копии M-Flasher.')
+        for k, v in PROFILE.items():
+            require(m.get(k) == v, f'Неподдерживаемое устройство. Требуется {k} = {v}.')
+        uid = str(m.get('unit id', ''))
+        require(re.fullmatch('[a-fA-F0-9]{16}', uid) and int(uid, 16) not in (0, 2**64-1),
+                'Нет надёжного идентификатора синтезатора.')
+        require(re.fullmatch('0x[A-Fa-f0-9]{4}', str(m.get('chip key', ''))), 'Нет данных чипа.')
+        require(len(self.raw) == FLASH and digest(self.raw) == m.get('sha256'),
+                'Неверный размер или SHA-256 копии.')
+        require(self.raw[:APP] not in (bytes(APP), b'\xff'*APP), 'Область загрузчика пуста.')
+
+    @property
+    def unit(self):
+        return tuple(self.meta[k] for k in IDENTITY)
+
+    def match(self, other):
+        require(self.unit == other.unit and self.raw[:APP] == other.raw[:APP],
+                'Копия принадлежит другому FM-1 или изменился загрузчик.')
+
+    def verify(self, other):
+        self.match(other)
+        require(self.raw == other.raw, 'Повторное чтение всей памяти не совпало. Запись остановлена.')
+
+    def replace(self, image):
+        data = bytes(image)
+        return Snapshot(data, dict(self.meta, sha256=digest(data)))
+
+    @classmethod
+    def load(cls, directory):
+        files = list(directory.glob('*.bin'))
+        require(len(files) == 1, 'Ожидался один полный образ флеш-памяти.')
+        f = files[0]
+        info = f.with_suffix('.json')
+        require(f.stat().st_size == FLASH and info.stat().st_size < 16384,
+                'Повреждена копия или её описание.')
+        return cls(f.read_bytes(), json.loads(info.read_text(encoding='utf8')))
+
+
+def changed(left, right):
+    require(len(left) == len(right) == FLASH, 'Размер образа отличается от 1 МиБ.')
+    return tuple(i for i in range(0, FLASH, PAGE) if left[i:i+PAGE] != right[i:i+PAGE])
+
+
+def check_plan(before, after, allowed):
+    before.match(after)
+    pages = changed(before.raw, after.raw)
+    require(allowed in (HEADER, BODY, RADIO) and pages and set(pages) <= set(allowed),
+            'Запись выходит за пределы выбранного этапа.')
+    return pages
+
+
+def ranges(pages):
+    runs = []
+    for p in pages:
+        if runs and runs[-1][1] == p:
+            runs[-1][1] += PAGE
+        else:
+            runs.append([p, p + PAGE])
+    return ', '.join(f'0x{a:05X}-0x{b-1:05X}' for a, b in runs)
+
+
+@dataclass(frozen=True)
+class Images:
+    stock: bytes
+    ble: bytes
+    slot: bytes
+
+    def __post_init__(self):
+        require(len(self.stock) == len(self.ble) == AREA_SIZE and len(self.slot) == END-SLOT,
+                'Некорректные размеры образов.')
+        require(self.stock[SAMPLES-APP:] == self.ble[SAMPLES-APP:], 'Изменены заводские сэмплы.')
+        pages = tuple(APP+i for i in range(0, AREA_SIZE, PAGE)
+                      if self.stock[i:i+PAGE] != self.ble[i:i+PAGE])
+        require(pages == HEADER + BODY, 'Неожиданная карта различий прошивки.')
+
+    def target(self, current, backup=None, recovery=False):
+        raw = current.raw
+        area = raw[APP:APP+AREA_SIZE]
+        new = bytearray(raw)
+        if backup is None:
+            require(area in (self.stock, self.ble),
+                    'Требуется точная сборка SLOOP 3.4.4 beta. После сбоя выберите «Откат».')
+            new[APP:APP+AREA_SIZE] = self.ble
+            new[SLOT:END] = self.slot
+        else:
+            current.match(backup)
+            old = backup.raw
+            require(old[APP:APP+AREA_SIZE] in (self.stock, self.ble),
+                    'В копии нет целой поддерживаемой прошивки.')
+            # Never accept a different app. For a recorded interrupted operation
+            # only its mutable sectors may be torn, even the sector sharing samples.
+            if area not in (self.stock, self.ble):
+                require(recovery, 'Неизвестная прошивка. Нужна запись прерванной установки.')
+                require(raw[APP+PAGE:BODY[0]] == old[APP+PAGE:BODY[0]]
+                        and raw[BODY[-1]+PAGE:APP+AREA_SIZE] == old[BODY[-1]+PAGE:APP+AREA_SIZE],
+                        'Изменились постоянные участки приложения.')
+            for p in HEADER + BODY + RADIO:
+                new[p:p+PAGE] = old[p:p+PAGE]
+        require(set(changed(raw, new)) <= set(HEADER + BODY + RADIO),
+                'Обнаружено изменение защищённой области.')
+        return current.replace(new)
+
+
+def load_images(data_dir: Path, chip_key: str):
+    original, custom, slot, script = (checked(data_dir / name) for name in
+                                      ('original.area', 'fw.area', 'projects.slot', 'fwpkg.js'))
+    require(zlib.crc32(slot) == int.from_bytes(custom[0x3fc:0x400], 'little'),
+            'Контрольная сумма BLE не соответствует прошивке.')
+    # Run the exact project packager with the value provided by M-Flasher.
+    ctx = quickjs.Context()
+    ctx.eval(script.decode('utf8'))
+    pack = ctx.eval("""
+    (hex, key) => {
+      const area = new Uint8Array(hex.length/2);
+      for(let i=0;i<area.length;i++) area[i]=parseInt(hex.slice(2*i,2*i+2),16);
+      const p = buildPackage(area, key);
+      const error = checkPackage(p, key);
+      if(error) throw Error('Invalid SLOOP package: '+error);
+      const start = p.flashAt+0x4000;
+      const b = p.pkg.subarray(start,start+area.length);
+      const table = Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'));
+      const out=[];
+      for(let i=0;i<b.length;i+=4096)
+        out.push(Array.from(b.subarray(i,i+4096),x=>table[x]).join(''));
+      return out.join('');
+    }
+    """)
+
+    def encode(area):
+        return bytes.fromhex(pack(area.hex(), int(chip_key, 16)))
+
+    return Images(encode(original), encode(custom), slot)

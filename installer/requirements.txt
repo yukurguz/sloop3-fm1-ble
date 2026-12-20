@@ -1,0 +1,2 @@
+pyinstaller==6.22.3
+quickjs-ng==0.18.0.2

@@ -2,6 +2,9 @@
 package io.github.yukurguz.sloopprojects;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.zip.CRC32;
@@ -54,6 +57,40 @@ final class Protocol {
         check(pin.matches("[1-9][0-9]{5}"),"Введи 6 цифр с FM-1.");
         byte[] p=new byte[4]; put(p,0,Integer.parseInt(pin),4);
         check(Arrays.equals(call(1,p),new byte[]{1}),"Версия протокола не поддерживается.");
+    }
+    // Pin a filtered list for the duration of the gesture. Only names and
+    // ordinal numbers cross the wire until PLAY, never an Android path.
+    int browse(String[] labels,BooleanSupplier stop,IntConsumer selected) throws Exception {
+        int n=labels.length;
+        check(n>0 && n<=65535,"Выбери от 1 до 65535 проектов.");
+        for(String name:labels)check(name.matches("[ -~]{1,16}"),"Проверь названия проектов.");
+        try{call(9,(byte)n,(byte)(n>>8));}
+        catch(Fault e){if(e.code==2)return -2;throw e;}
+        int[] cache={-1,-1,-1,-1,-1};
+        int last=-1,result=-1;
+        while(!stop.getAsBoolean()){
+            byte[] state=call(11);
+            check(state.length==4 && u16(state,0)<n && (state[2]&255)<=2,"Ошибка списка FM-1.");
+            int i=u16(state,0);
+            if(state[2]==2)break;
+            if(state[2]==1){
+                check(state[3]==1 && cache[i%5]==i,"Название проекта не подтверждено.");
+                result=i;break;
+            }
+            if(i!=last){selected.accept(i);last=i;}
+            if(state[3]==0)cache[i%5]=-1;
+            // Prefetch neighbours; on a fast turn always prioritize the cursor.
+            for(int at:new int[]{i,i+1,i-1,i+2,i-2}){
+                if(at<0 || at>=n || cache[at%5]==at || stop.getAsBoolean())continue;
+                byte[] title=labels[at].getBytes(StandardCharsets.US_ASCII);
+                byte[] body=new byte[2+title.length];put(body,0,at,2);
+                System.arraycopy(title,0,body,2,title.length);
+                call(10,body);cache[at%5]=at;
+            }
+            Thread.sleep(140);
+        }
+        call(8);
+        return stop.getAsBoolean()?-1:result;
     }
     byte[] get(Progress progress) throws Exception {
         byte[] h=call(2);

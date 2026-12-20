@@ -5,6 +5,13 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.provider.OpenableColumns;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.TreeSet;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -39,7 +46,17 @@ public final class MainActivity extends Activity {
     private TextView status,tag;
     private EditText pin;
     private ProgressBar progress;
-    private Button connect,backup,add,disconnect;
+    private Button connect,backup,add,disconnect,browse,sort;
+    private final Button[] tabs=new Button[4];
+    private TextView summary;
+    private EditText search;
+    private ScrollView scroll;
+    private SharedPreferences prefs;
+    private List<Library.Item> items=new ArrayList<>(),visible=new ArrayList<>();
+    private boolean alphabetical,browsing;
+    private volatile boolean stop;
+    private int mode,limit=30;
+    private String folder="";
     private int dp(int d){return (int)(d*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int color,int r){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(r));return d;
@@ -62,7 +79,7 @@ public final class MainActivity extends Activity {
         v.setMinWidth(0);v.setMinimumWidth(0);v.setTextColor(primary?DARK:INK);
         v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         v.setBackground(shape(primary?MINT:DIM,13));v.setPadding(dp(9),dp(9),dp(9),dp(9));
-        v.setMinHeight(dp(48));v.setOnClickListener(x->{if(!busy || x==disconnect)fn.run();});
+        v.setMinHeight(dp(48));v.setOnClickListener(x->{if(!busy || x==disconnect || (x==browse && browsing))fn.run();});
         boolean row=b.getOrientation()==LinearLayout.HORIZONTAL;
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(row?0:-1,-2,row?1:0);
         p.setMargins(row && b.getChildCount()>0?dp(8):0,dp(9),0,0);b.addView(v,p);return v;
@@ -75,14 +92,16 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         dir=new File(getFilesDir(),"projects");
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
+        prefs=getSharedPreferences("library",MODE_PRIVATE);
+        alphabetical=prefs.getBoolean("sort",false);
+        scroll=new ScrollView(this); scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
         LinearLayout page=box(null,false);page.setGravity(Gravity.TOP);
         page.setPadding(dp(18),dp(20),dp(18),dp(30));scroll.addView(page);
-        text(page,"SLOOP   /   FM-1                                      BLE  0.1",12,MINT,true);
+        text(page,"SLOOP   /   FM-1     •     BLE  0.2",12,MINT,true);
         text(page,"Проекты",32,INK,true);
         LinearLayout top=panel(page);
         tag=text(top,"",13,MINT,true);
-        status=text(top,"На FM-1 открой PHONE или включи его с зажатыми OCT+ и SAVE. Дождись CONNECT PHONE.",16,INK,false);
+        status=text(top,"На FM-1 открой PROJECT 3/3 → PHONE. Дождись CONNECT PHONE.",16,INK,false);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
         top.addView(progress,new LinearLayout.LayoutParams(-1,dp(14)));
@@ -92,12 +111,39 @@ public final class MainActivity extends Activity {
         top.addView(pin,new LinearLayout.LayoutParams(-1,-2));
         connect=button(top,"Подключить FM-1",true,this::connect);
         backup=button(top,"Сохранить на телефон",true,this::backup);
+        browse=button(top,"Листать на FM-1",false,this::browse);
         disconnect=button(top,"Отключить",false,()->close("Связь закрыта. Проверь экран FM-1 перед выключением."));
-        TextView h=text(page,"На телефоне",21,INK,true);h.setPadding(0,dp(24),0,dp(3));
-        text(page,"Копии хранятся в приложении. Экспортируй важные файлы перед удалением приложения.",13,SUB,false);
-        add=button(page,"Импортировать .s3p",false,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+        TextView h=text(page,"Библиотека",22,INK,true);h.setPadding(0,dp(22),0,dp(5));
+        search=new EditText(this);search.setSingleLine(true);search.setHint("Название, папка или код");
+        search.setHintTextColor(SUB);search.setTextColor(INK);search.setTextSize(16);
+        search.setBackground(shape(PANEL,12));search.setPadding(dp(14),dp(12),dp(14),dp(12));
+        page.addView(search,new LinearLayout.LayoutParams(-1,dp(50)));
+        LinearLayout filters=box(page,true);
+        String[] names={"Все","★","Папки","Копии"};
+        for(int i=0;i<tabs.length;i++){
+            int index=i;
+            tabs[i]=button(filters,names[i],false,()->{
+                if(index==Library.FOLDER){chooseFolder(null);return;}
+                mode=index;limit=30;render();
+            });
+            tabs[i].setTextSize(i==1?20:14);tabs[i].setPadding(dp(3),dp(6),dp(3),dp(6));
+        }
+        tabs[1].setContentDescription("Избранное");
+        LinearLayout actions=box(page,true);
+        sort=button(actions,"",false,()->{
+            alphabetical=!alphabetical;prefs.edit().putBoolean("sort",alphabetical).apply();limit=30;render();
+        });
+        add=button(actions,"Импорт .s3p",false,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),8));
+        summary=text(page,"",14,SUB,false);
         list=box(page,false);
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable e){limit=30;render();}
+        });
+        page.setFocusableInTouchMode(true);page.requestFocus();
+        text(page,"Файлы хранятся на телефоне. Перед удалением приложения экспортируй важные треки.",12,SUB,false);
         text(page,"Код нужен для одного сеанса. Канал BLE без шифрования, работай в доверенном месте.",12,SUB,false);
         setContentView(scroll);update();
     }
@@ -111,6 +157,10 @@ public final class MainActivity extends Activity {
         connect.setEnabled(!busy);connect.setAlpha(busy?.5f:1f);
         backup.setVisibility(ready?View.VISIBLE:View.GONE);
         backup.setEnabled(!busy);backup.setAlpha(busy?.5f:1f);
+        browse.setVisibility(ready?View.VISIBLE:View.GONE);
+        search.setEnabled(!busy);
+        for(Button t:tabs)t.setEnabled(!busy);
+        sort.setEnabled(!busy);
         disconnect.setVisibility(radio==null?View.GONE:View.VISIBLE);
         disconnect.setText(busy?"Прервать связь":"Отключить");
         add.setEnabled(!busy);add.setAlpha(busy?.5f:1f);
@@ -122,7 +172,7 @@ public final class MainActivity extends Activity {
     private void close(String why){
         epoch++;
         if(radio!=null)radio.close();
-        radio=null;link=null;ready=false;busy=false;pin.setText("");
+        radio=null;link=null;ready=false;busy=false;browsing=false;stop=true;pin.setText("");
         message(why);update();
     }
     private void post(int id,Runnable r){runOnUiThread(()->{if(id==epoch && !isDestroyed())r.run();});}
@@ -130,12 +180,12 @@ public final class MainActivity extends Activity {
     private Protocol.Progress monitor(int id){return n->post(id,()->progress.setProgress(n));}
     interface Task { String run(int id) throws Exception; }
     private void work(String first,Task task){
-        busy=true;message(first);progress.setProgress(0);update();
+        busy=true;scroll.smoothScrollTo(0,0);message(first);progress.setProgress(0);update();
         int id=epoch;
         worker.execute(()->{
             try{
                 String done=task.run(id);
-                post(id,()->{busy=false;message(done);update();});
+                post(id,()->{busy=false;browsing=false;message(done);update();});
             }catch(Exception e){
                 String s=e.getMessage();
                 post(id,()->{close(s!=null?s:"Ошибка передачи. Подключись снова.");status.setTextColor(GOLD);});
@@ -179,36 +229,50 @@ public final class MainActivity extends Activity {
               Protocol p=link;String s=name.getText().toString().trim();
               work("Читаю сохранённый проект…",id->{
                   byte[] b=p.get(monitor(id));keep(s.isEmpty()?"Проект":s,b);
+                  post(id,()->{mode=Library.PROJECTS;search.setText("");});
                   return "Сохранено и проверено · "+Protocol.code(b);
               });
           }).setNegativeButton("Отмена",null).show();
     }
-    private void send(File f){
+    private void browse(){
+        if(browsing){stop=true;browse.setEnabled(false);return;}
+        if(!ready || busy || visible.isEmpty())return;
+        List<Library.Item> snapshot=new ArrayList<>(visible);
+        Protocol p=link;
+        stop=false;browsing=true;
+        work("Передаю список на FM-1…",id->{
+            int index=p.browse(Library.labels(snapshot),()->stop || epoch!=id,i->phase(id,
+                    (i+1)+" / "+snapshot.size()+"   ·   "+snapshot.get(i).info()+
+                    "\nSELECT или OCT± листают. PLAY выбирает, REC закрывает список."));
+            post(id,()->{browsing=false;browse.setEnabled(false);});
+            if(index==-2)return "Для выбора на самом FM-1 нужна прошивка BLE test.2. Загрузка с телефона доступна.";
+            if(index<0 || stop || id!=epoch)return "Список закрыт. Проект на FM-1 не изменён.";
+            return transfer(id,p,snapshot.get(index));
+        });
+    }
+    private void send(Library.Item item){
         if(!ready){message("Сначала подключи FM-1.");return;}
-        new AlertDialog.Builder(this).setTitle("Загрузить на FM-1?").setMessage(title(f)+
-            "\n\nСначала приложение сохранит текущий проект в библиотеку. Для замены понадобится кнопка SAVE на FM-1.")
+        new AlertDialog.Builder(this).setTitle("Загрузить на FM-1?").setMessage(item.info()+
+            "\n\nТекущий сохранённый проект попадёт в «Копии». Для замены понадобится кнопка SAVE на FM-1.")
           .setNegativeButton("Отмена",null).setPositiveButton("Передать",(d,w)->{
             if(!ready || busy)return;
             Protocol p=link;
-            findViewById(android.R.id.content).requestFocus();
-            ((ScrollView)status.getParent().getParent().getParent()).smoothScrollTo(0,0);
-            work("Сохраняю текущий проект в библиотеку…",id->{
-                byte[] bytes=read(f);
-                try{keep("Автокопия",p.get(monitor(id)));}
-                catch(Protocol.Fault e){if(e.code!=4)throw e;}
-                phase(id,"Передаю проект в память FM-1…");
-                String code=p.stage(bytes,monitor(id));
-                post(id,()->{message("Сверь "+code+" на FM-1. За 30 секунд нажми SAVE для записи или REC для отмены. Не выключай питание.");
-                    status.setTextColor(GOLD);});
-                p.confirm();
-                phase(id,"Проверяю запись на FM-1…");
-                Protocol.check(Arrays.equals(bytes,p.get(monitor(id))),"Проект отличается после записи. Сохрани автокопию.");
-                return "Записано и проверено · "+code+". Можно выйти из режима обмена.";
-            });
+            work("Открываю проект…",id->transfer(id,p,item));
           }).show();
     }
-    private static String title(File f){
-        String s=f.getName();return s.substring(0,Math.max(0,s.length()-13));
+    private String transfer(int id,Protocol p,Library.Item item)throws Exception{
+        byte[] bytes=read(item.file);
+        phase(id,"Сохраняю текущий проект в «Копии»…");
+        try{keep("Автокопия",p.get(monitor(id)));}
+        catch(Protocol.Fault e){if(e.code!=4)throw e;}
+        phase(id,"Передаю «"+item.name+"» в память FM-1…");
+        String code=p.stage(bytes,monitor(id));
+        post(id,()->{message(item.name+" · сверь "+code+" на FM-1. За 30 секунд нажми SAVE для записи или REC для отмены. Не выключай питание.");
+            status.setTextColor(GOLD);});
+        p.confirm();
+        phase(id,"Проверяю запись на FM-1…");
+        Protocol.check(Arrays.equals(bytes,p.get(monitor(id))),"Проект отличается после записи. Сохрани автокопию.");
+        return "Записано и проверено · "+code+". Отключись и нажми HOME на FM-1.";
     }
     private byte[] read(File f) throws IOException {
         Protocol.check(f.length()<=Protocol.MAX,"Слишком большой файл.");
@@ -233,28 +297,127 @@ public final class MainActivity extends Activity {
         }finally{temp.delete();}
     }
     private void library(){
-        list.removeAllViews();
-        File[] files=dir.listFiles((d,n)->n.endsWith(".s3p")&&n.length()>13);
-        if(files==null || files.length==0){text(panel(list),"Здесь появятся твои проекты",15,SUB,false);return;}
-        Arrays.sort(files,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
-        for(File f:files){
-            LinearLayout c=panel(list);
-            text(c,title(f),16,INK,true);
-            String fn=f.getName();
-            text(c,f.length()+" Б   ·   "+fn.substring(fn.length()-12,fn.length()-4),13,SUB,false);
-            LinearLayout row=box(c,true);
-            Button to=button(row,"На FM-1",true,()->send(f));
-            to.setAlpha(ready&&!busy?1f:.45f);to.setEnabled(ready&&!busy);
-            button(row,"Экспорт",false,()->{
-                exporting=f;
-                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,f.getName()),9);
-            });
-            button(row,"Удалить",false,()->new AlertDialog.Builder(this).setTitle("Удалить с телефона?")
-                .setMessage(title(f)).setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,w)->{
-                    if(!busy && !f.delete())message("Не удалось удалить копию.");library();
-                }).show());
+        items=Library.scan(dir,prefs.getAll());
+        render();
+    }
+    private void render(){
+        visible=Library.filter(items,mode,folder,search.getText().toString(),alphabetical);
+        sort.setText(alphabetical?"А → Я  ⇅":"Новые  ⇅");
+        for(int i=0;i<tabs.length;i++){
+            tabs[i].setBackground(shape(i==mode?MINT:DIM,12));
+            tabs[i].setTextColor(i==mode?DARK:i==1?GOLD:INK);
         }
+        String label=mode==Library.FOLDER?(folder.isEmpty()?"Без папки":folder):
+                mode==Library.STARS?"Избранное":mode==Library.COPIES?"Автокопии":"Проекты";
+        summary.setText(label+"  ·  "+visible.size());
+        browse.setText(browsing?"Закрыть список":"Листать на FM-1  ·  "+visible.size());
+        browse.setEnabled(browsing || (!busy && !visible.isEmpty()));
+        browse.setAlpha(browse.isEnabled()?1f:.5f);
+        list.removeAllViews();
+        if(visible.isEmpty()){
+            String tip=items.isEmpty()?"Сохрани проект с FM-1 или импортируй файл .s3p.":
+                search.length()>0?"Ничего не найдено. Проверь запрос или выбери другой раздел.":
+                mode==Library.STARS?"Нажми ☆ у проекта, чтобы добавить его в избранное.":
+                mode==Library.COPIES?"Перед загрузкой здесь появится копия сохранённого проекта FM-1.":
+                "Открой меню проекта ⋯ и выбери «В папку».";
+            text(panel(list),tip,15,SUB,false);
+            return;
+        }
+        for(Library.Item item:visible.subList(0,Math.min(limit,visible.size()))){
+            LinearLayout c=panel(list);
+            LinearLayout row=box(c,true);
+            TextView name=text(row,item.name,18,INK,true);
+            name.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            Button star=button(row,item.star?"★":"☆",false,()->{
+                prefs.edit().putBoolean("star/"+item.file.getName(),!item.star).apply();library();
+            });
+            small(star,item.star?"Убрать из избранного":"Добавить в избранное");
+            star.setTextColor(item.star?GOLD:SUB);
+            Button menu=button(row,"⋯",false,()->menu(item));small(menu,"Действия с проектом");
+            String stamp=item.stamp.replaceFirst("(\\d\\d)\\.(\\d\\d)\\.\\d\\d","$1:$2");
+            text(c,(item.folder.isEmpty()?"":item.folder+"   ·   ")+stamp+"   ·   "+item.code,13,SUB,false);
+            if(ready){
+                Button to=button(c,"На FM-1",true,()->send(item));
+                to.setEnabled(!busy);to.setAlpha(busy?.45f:1f);
+            }
+        }
+        if(limit<visible.size())button(list,"Показать ещё",false,()->{limit+=30;render();});
+    }
+    private void small(Button b,String hint){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(48),dp(48));
+        lp.leftMargin=dp(6);b.setLayoutParams(lp);b.setPadding(0,0,0,0);b.setTextSize(22);
+        b.setContentDescription(hint);b.setEnabled(!busy);
+    }
+    private void edit(String title,String value,java.util.function.Consumer<String> save){
+        EditText edit=new EditText(this);edit.setSingleLine(true);
+        edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(44)});
+        edit.setText(value);edit.selectAll();
+        new AlertDialog.Builder(this).setTitle(title).setView(edit).setNegativeButton("Отмена",null)
+            .setPositiveButton("Готово",(d,w)->{
+                String s=edit.getText().toString().trim();
+                if(!busy && !s.isEmpty())save.accept(s);
+            }).show();
+    }
+    private void chooseFolder(Library.Item target){
+        TreeSet<String> names=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for(Library.Item i:items)if(!i.folder.isEmpty())names.add(i.folder);
+        ArrayList<String> choices=new ArrayList<>();choices.add("Без папки");choices.addAll(names);
+        if(target!=null)choices.add("＋ Новая папка");
+        if(target==null && names.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("Папки").setMessage("В меню проекта ⋯ выбери «В папку», затем «Новая папка».")
+                    .setPositiveButton("Понятно",null).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle(target==null?"Открыть папку":"В папку")
+            .setItems(choices.toArray(new String[0]),(d,w)->{
+                if(busy)return;
+                if(target!=null && w==choices.size()-1){
+                    edit("Новая папка","",s->{
+                        String existing=names.ceiling(s);
+                        move(target,existing!=null && s.equalsIgnoreCase(existing)?existing:s);
+                    });return;
+                }
+                String picked=w==0?"":choices.get(w);
+                if(target==null){folder=picked;mode=Library.FOLDER;limit=30;render();}
+                else move(target,picked);
+            }).setNegativeButton("Отмена",null).show();
+    }
+    private void move(Library.Item item,String name){
+        prefs.edit().putString("folder/"+item.file.getName(),name).apply();library();
+        Toast.makeText(this,name.isEmpty()?"Проект убран из папки":"В папке «"+name+"»",Toast.LENGTH_SHORT).show();
+    }
+    private void menu(Library.Item item){
+        File f=item.file;
+        new AlertDialog.Builder(this).setTitle(item.name)
+            .setItems(new String[]{"Переименовать","В папку","Экспорт .s3p","Удалить с телефона"},(d,w)->{
+                if(busy)return;
+                if(w==0)edit("Название проекта",item.name,s->{
+                    prefs.edit().putString("name/"+f.getName(),s).apply();
+                    if(item.copy)mode=Library.PROJECTS;
+                    library();
+                });
+                else if(w==1)chooseFolder(item);
+                else if(w==2){
+                    exporting=f;
+                    String name=item.name.replaceAll("[^\\p{L}\\p{N}_ .-]","_")+"-"+item.code+".s3p";
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name),9);
+                }
+                else new AlertDialog.Builder(this).setTitle("Удалить с телефона?").setMessage(item.info())
+                    .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(dia,which)->{
+                        if(busy)return;
+                        if(f.delete())prefs.edit().remove("name/"+f.getName()).remove("folder/"+f.getName())
+                                .remove("star/"+f.getName()).apply();
+                        else message("Не удалось удалить копию.");
+                        library();
+                    }).show();
+            }).show();
+    }
+    private String importName(Intent intent){
+        try(android.database.Cursor c=getContentResolver().query(intent.getData(),new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(c!=null && c.moveToFirst() && !c.isNull(0))
+                return c.getString(0).replaceFirst("(?i)(-[0-9a-f]{8})?\\.s3p$","");
+        }catch(RuntimeException ignored){}
+        return "Импорт";
     }
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
@@ -267,7 +430,7 @@ public final class MainActivity extends Activity {
                     int n;while((n=in.read(block))!=-1){
                         Protocol.check(b.size()+n<=Protocol.MAX,"Файл слишком большой.");b.write(block,0,n);
                     }
-                    keep("Импорт",b.toByteArray());library();message("Проект добавлен.");
+                    keep(importName(intent),b.toByteArray());mode=Library.PROJECTS;search.setText("");library();message("Проект добавлен.");
                 }
             } else if(request==9 && exporting!=null){
                 byte[] bytes=read(exporting);

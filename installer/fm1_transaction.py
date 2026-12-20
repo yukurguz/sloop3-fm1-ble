@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from fm1 import (APP, AREA_SIZE, BODY, HEADER, RADIO, SLOT, END, HASH, PAGE,
+from fm1 import (APP, AREA_SIZE, BODY, HEADER, RADIO, HASH, PAGE, PREVIOUS_BUILD,
                  Snapshot, changed, check_plan, digest, ranges, require)
 
 
@@ -36,7 +36,9 @@ def open_copy(ticket):
     require(ticket.name == 'rollback.json', 'Выберите rollback.json в каталоге нужной копии.')
     snap = Snapshot.load(ticket.parent/'before')
     snap.verify(Snapshot.load(ticket.parent/'repeat'))
-    require(read_json(ticket) == receipt(snap), 'Содержимое резервной копии изменилось.')
+    info = receipt(snap)
+    require(read_json(ticket) in (info, dict(info, build=PREVIOUS_BUILD)),
+            'Содержимое резервной копии изменилось.')
     return snap
 
 
@@ -125,8 +127,7 @@ class Transaction:
         initial.verify(self.device.read(self.folder/'repeat'))
         self.log('Проверена полная копия 1 МиБ. SHA-256 '+digest(initial.raw))
         images = self.images_for(initial.meta['chip key'])
-        area = initial.raw[APP:APP+AREA_SIZE]
-        healthy = area == images.stock or (area == images.ble and initial.raw[SLOT:END] == images.slot)
+        healthy = images.healthy(initial.raw)
         if healthy:
             persist(self.ticket, receipt(initial))
             open_copy(self.ticket).verify(initial)
@@ -138,8 +139,8 @@ class Transaction:
 
         recovery = bool(source and interrupted(source, backup, initial))
         final = images.target(initial, backup, recovery)
-        target_ble = final.raw[APP:APP+AREA_SIZE] == images.ble
-        require(not target_ble or final.raw[SLOT:END] == images.slot, 'В копии повреждён модуль BLE.')
+        target_ble = final.raw[APP:APP+AREA_SIZE] != images.stock
+        require(images.healthy(final.raw), 'В копии повреждён модуль BLE.')
         phases = plan(initial, final, target_ble)
         if not phases:
             if recovery:

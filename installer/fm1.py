@@ -13,7 +13,7 @@ APP, AREA_SIZE, SAMPLES = 0x4000, 474838, 0x49400
 SLOT, END = 0x97000, 0x9F000
 # Only these sectors differ in this particular pair of application images.
 HEADER = (APP,)
-BODY = tuple(range(0x1A000, 0x4A000, PAGE))
+BODY = tuple(range(0x05000, 0x4A000, PAGE))
 RADIO = tuple(range(SLOT, END, PAGE))
 PROFILE = {
     'model': 'FM-1',
@@ -23,11 +23,17 @@ PROFILE = {
 IDENTITY = (*PROFILE, 'unit id', 'chip key')
 HASH = {
     'original.area': '8c6e4344ed76a22bca27de8ac4a51e4489d840eb33542c7a7a48f839232df828',
-    'fw.area': '81e61821f4f9ab119c264d4311c604bf14079e115ba37f152ed53182db53b794',
-    'projects.slot': '32acabdc44a7f8aaefb08a7b2cd8f5d2b21dd1606eb6b4a2c4c9bd00b56f8f2e',
+    'fw.area': 'ed41c39710276d97581f949efd0652d87bd792f0810bbda846e247730784a243',
+    'projects.slot': 'd088a86b820811f169a0e419ea20b58eb16d6cf4cf5bd79f5dc454453d2465d2',
     'fwpkg.js': '9259170b36f0d25ea28ffe1c6ccd8d7f96cf667d02dbd1c7c85a49e606ffc216',
     'M-Flasher.exe': 'e268adff8826748231ef34db2b1bca7940e6b247f74a0082851abe21cf7c8b22',
 }
+
+# Original laboratory build. The area hash covers only the stored application,
+# with no user data, serial number, bootloader or device-specific calibration.
+PREVIOUS_BUILD = '81e61821f4f9ab119c264d4311c604bf14079e115ba37f152ed53182db53b794'
+PREVIOUS_AREA = '2ed895d54afb94bdbd1f0d0ecdc8b23cea514ef918609cebfae8315f4a2efe79'
+PREVIOUS_SLOT = '32acabdc44a7f8aaefb08a7b2cd8f5d2b21dd1606eb6b4a2c4c9bd00b56f8f2e'
 
 
 class Refused(Exception):
@@ -132,26 +138,35 @@ class Images:
                       if self.stock[i:i+PAGE] != self.ble[i:i+PAGE])
         require(pages == HEADER + BODY, 'Неожиданная карта различий прошивки.')
 
+    def previous(self, raw):
+        return (digest(raw[APP:APP+AREA_SIZE]) == PREVIOUS_AREA
+                and digest(raw[SLOT:END]) == PREVIOUS_SLOT
+                and raw[SAMPLES:APP+AREA_SIZE] == self.stock[SAMPLES-APP:])
+
+    def healthy(self, raw):
+        area = raw[APP:APP+AREA_SIZE]
+        return (area == self.stock or (area == self.ble and raw[SLOT:END] == self.slot)
+                or self.previous(raw))
+
     def target(self, current, backup=None, recovery=False):
         raw = current.raw
         area = raw[APP:APP+AREA_SIZE]
         new = bytearray(raw)
         if backup is None:
-            require(area in (self.stock, self.ble),
+            require(self.healthy(raw),
                     'Требуется точная сборка SLOOP 3.4.4 beta. После сбоя выберите «Откат».')
             new[APP:APP+AREA_SIZE] = self.ble
             new[SLOT:END] = self.slot
         else:
             current.match(backup)
             old = backup.raw
-            require(old[APP:APP+AREA_SIZE] in (self.stock, self.ble),
+            require(self.healthy(old),
                     'В копии нет целой поддерживаемой прошивки.')
             # Never accept a different app. For a recorded interrupted operation
             # only its mutable sectors may be torn, even the sector sharing samples.
-            if area not in (self.stock, self.ble):
+            if area not in (self.stock, self.ble) and not self.previous(raw):
                 require(recovery, 'Неизвестная прошивка. Нужна запись прерванной установки.')
-                require(raw[APP+PAGE:BODY[0]] == old[APP+PAGE:BODY[0]]
-                        and raw[BODY[-1]+PAGE:APP+AREA_SIZE] == old[BODY[-1]+PAGE:APP+AREA_SIZE],
+                require(raw[BODY[-1]+PAGE:APP+AREA_SIZE] == old[BODY[-1]+PAGE:APP+AREA_SIZE],
                         'Изменились постоянные участки приложения.')
             for p in HEADER + BODY + RADIO:
                 new[p:p+PAGE] = old[p:p+PAGE]

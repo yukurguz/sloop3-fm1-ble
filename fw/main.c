@@ -160,6 +160,11 @@ static const char *boot_msg;                 /* (what the first message says, if
  * in the loop, the punch-in running, how long it had played. A few stores a pass: nothing to hear */
 enum { W_NONE, W_MIDI, W_SEQ, W_VOICES, W_MIX, W_USB, W_SAVE, W_FLASH, W_SCREEN, W_N };
 #define CRUMB_MAGIC 0x43524D42u                                  /* "CRMB" */
+#ifdef S3_BLE
+/* One-shot request in existing retained RAM. Never set a persistent boot flag. */
+#define PHONE_MAGIC 0x50484f4eu
+#define HK_PHONE 6
+#endif
 /* (3.4.4) and the sound's load and voices at the last half, to tell a heavy moment's stop (load near 100 %) from
  * another (Sam: "a restart with PUNCH on a big track") */
 static volatile struct { uint32_t magic, where, fx, blocks, load, voices; } crumb __attribute__((section(".noinit")));
@@ -1805,6 +1810,9 @@ COLD static void fill_view(ui_view *v)
         } else if (pg == PG_PROJ) {                              /* (4.0.4, Sam) SAVE > PROJECT: NEW OPEN SAVE (GO) */
             v->page = UI_GENERIC;                                /* (4.0.6, Sam: SAVE NEW LOAD, knob 1 2 3; after SONG: its 3rd page) */
             knob(v, 0, "SAVE", "GO", -1, 0); knob(v, 1, "NEW", "GO", -1, 0); knob(v, 2, "LOAD", proj_used ? "GO" : "--", -1, 0); v->knob[3].label = 0;
+#ifdef S3_BLE
+            knob(v, 3, "PHONE", "GO", -1, 0);
+#endif
             put_s(v->page_name, "PROJECT 3/3")[0] = 0;
         } else if (pg == PG_TOOLS) {                             /* (4.0) SAVE > TOOLS: CLRSQ INIT NEW */
             v->page = UI_GENERIC;
@@ -3419,6 +3427,19 @@ COLD static void home_do(int w)
     uint32_t now = time_ticks(), dt = now - home_arm_t; int again = home_arm == w + 1 && dt < 3000000u * lsb;
     if (home_arm == w + 1 && dt < 300000u * lsb) return;   /* (a knob's turn: its next clicks are not the second ask) */
     home_arm = 0;
+#ifdef S3_BLE
+    if (w == HK_PHONE) {
+        if (Q.playing || vis_busy() || store_erasing() || fav_dirty) { say_bad("STOP/WAIT"); return; }
+        uint32_t crc, n = proj_measure(&crc);
+        if (!flash_ok || safe_hold || !proj_used || crc != saved_crc || n != saved_len) {
+            say_bad("SAVE FIRST"); return;
+        }
+        if (!again) { home_arm = HK_PHONE + 1; home_arm_t = now; say_imp("AGAIN: PHONE"); return; }
+        irq_off(); sys_wdt_stop(); cpu1_stop();
+        crumb.magic = PHONE_MAGIC;
+        CSYNC(); SYS_RESET();
+    }
+#endif
     if (w == HK_SAVE) {                              /* SAVE (after a safe start: over the saved one, asked twice) */
         if (safe_hold && proj_used && !again) { home_arm = HK_SAVE + 1; home_arm_t = now; say_imp("AGAIN TO SAVE OVER IT"); return; }
         safe_hold = 0; save_project(1); return;
@@ -4513,6 +4534,9 @@ COLD static void encoders(void)
         if (pg == PG_SAVEPAT) { pat_page_knob(kn, d); continue; }   /* (4.0) SAVE > PATTERNS */
         if (pg == PG_TOOLS) { tools_knob(kn, d); continue; }        /* (4.0) SAVE > TOOLS */
         if (pg == PG_PROJ) {                                      /* (4.0.4) SAVE > PROJECT: SAVE NEW LOAD */
+#ifdef S3_BLE
+            if (kn == 3 && d > 0) home_do(HK_PHONE);
+#endif
             if (kn >= 0 && kn < 3 && d > 0) home_do(kn == 0 ? HK_SAVE : kn == 1 ? HK_NEW : HK_OPEN);
             continue;
         }
@@ -4792,6 +4816,9 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
     sys_supplies_stock();                                 /* (3.3.3: the supplies as M-VAVE's firmware sets them, before the second core
                                                            * starts: at the boot loader's, some FM-1s read the flash and the RAM wrong) */
     stack_mark();
+#ifdef S3_BLE
+    int phone_requested = crumb.magic == PHONE_MAGIC;
+#endif
     crumb_report();                                       /* (the last run, if a restart ended it) */
     crumb.magic = CRUMB_MAGIC; crumb.fx = 0; crumb.blocks = 0; crumb.load = 1000u; crumb.voices = 100u; crumb_at(W_NONE);
 #ifdef BOOT_DIAG
@@ -4835,11 +4862,13 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
 #ifdef S3_BLE
     /* Explicit power-on chord, before audio, USB and the panel ISR. Only this boot
      * mode lends the FX buffer to the module. The build checks both bounds. */
-    if (panel_buttons() == ((1u << BTN_OCT_UP) | (1u << BTN_SAVE)) && lsb == 60 && !flash_open()) {
+    if ((phone_requested || panel_buttons() == ((1u << BTN_OCT_UP) | (1u << BTN_SAVE))) && lsb == 60 && !flash_open()) {
         uint8_t *image = (uint8_t *)(uintptr_t)0x01c70000u;
         uint32_t expected = *(volatile const uint32_t *)(uintptr_t)0x020003fcu;
         if (expected && !flash_read(0x97000u, image, 32768) && crc32_ieee(0, image, 32768) == expected) {
             panel_dark();
+            cpu1_stop();
+            crumb.magic = 0;
             __asm__ volatile("csync" ::: "memory");
             ((void (*)(void))(uintptr_t)image)();
         }

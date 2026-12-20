@@ -70,7 +70,7 @@ class Tests(unittest.TestCase):
                             current = step.target
                         self.base.verify(current)
                         count += 1
-        self.assertEqual(count, 114)
+        self.assertEqual(count, 156)
 
     def test_interruption_with_unrelated_damage_refused(self):
         self.sim.cut = 2

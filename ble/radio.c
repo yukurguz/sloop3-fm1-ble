@@ -11,6 +11,10 @@
 #define BLE_API static
 #include "ble_stack.c"
 #include "ble_vm.c"
+#include "../hal/fm1/fm1.h"
+
+static void screen(const char *title,const char *number,const char *action);
+static void progress(const char *step) { screen("STARTING",step,"PLEASE WAIT"); }
 
 BLE_API void ble_app_state(void) { connection(ble_connected()); }
 BLE_API void ble_app_midi_in(uint32_t p,uint16_t t,uint16_t l) { (void)p;(void)t;(void)l; }
@@ -31,6 +35,7 @@ static int trim_read(void *ctx,uint32_t a,uint8_t *out,uint32_t n) {
     return 0;
 }
 static void radio_start(void) {
+    progress("TRIMS");
     struct ble_vm_info info;
     struct ble_rf_trims trims={0};
     if (!ble_vm_scan(trim_read,0,&info,&trims,0,0)) {
@@ -39,15 +44,26 @@ static void radio_start(void) {
         trims=board;
         fm1_rf_cal_on=1;
     } else fm1_rf_cal_on=0;
+    progress("ADDRESS");
     uint8_t addr[6];
     ble_hw_rand(addr,6);
     addr[5]|=0xc0;
-    irq_start(0);
+    progress("VECTORS");
+    /* Enable only the two BLE sources. TIMER5 belongs to the music panel ISR.
+     * Here the panel is polled, and the timer is unnecessary. */
     irq_off();
+    for (unsigned i=0;i<32;i++) FM1_ICFG(i*8u)=0;
+    REG32(0x1eef1a4u)=0xff;
     ble_hw_wl82_attach();
+    progress("GATT");
     ble_init(addr,1);
+    progress("RADIO");
     ble_hw_wl82_start(&trims);
+    progress("ADVERTISE");
     ble_enable(1);
+    progress("INTERRUPTS");
+    uint32_t cfg=fm1_icfg()|0x100u;
+    __asm__ volatile("icfg = %0" :: "r"(cfg) : "memory");
     fm1_ble_irqs_hold(0);
     irq_on();
 }
@@ -64,7 +80,7 @@ static void screen(const char *title,const char *number,const char *action) {
         gfx_text_c(&font_m,120,72,title,0xffff);
         gfx_text_c(&font_m,120,108,number,0xffac);
         gfx_text_c(&font_m,120,158,action,0xffff);
-        gfx_text_c(&font_m,120,204,"RESTART TO EXIT",0x9d16);
+        gfx_text_c(&font_m,120,204,linked?"DISCONNECT TO EXIT":"HOME TO EXIT",0x9d16);
         gfx_finish(px,240*8);
         lcd_tile_start(0,y,240,8,px);
     }
@@ -94,15 +110,21 @@ void radio_entry(void) {
      * 4 KiB scratch stack for the two radio interrupts. Never return to music. */
     __asm__ volatile("cli\n\tssp = %0" :: "r"(0x01c7a000u) : "memory");
     memset(__zero_start,0,(uintptr_t)__zero_end-(uintptr_t)__zero_start);
-    screen("STARTING","","PLEASE WAIT");
+    progress("STORAGE");
     project_storage();
     radio_start();
+    progress("PANEL");
     struct session s={0};
     uint32_t seen=~0u,confirm_at=0,activity=0,rel;
     int shown=-1;
     for (;;) {
         panel_step(); time_wait_us(70);
         unsigned buttons=panel_button_edges(&rel);
+        if (!linked && (buttons&(1u<<BTN_HOME)) && s.phase!=WRITING) {
+            irq_off();
+            CSYNC();
+            SYS_RESET();
+        }
         uint32_t now=time_ticks();
         if (seen!=generation) {
             seen=generation;

@@ -4832,6 +4832,20 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
         }
         rescue = 0; safe_start = 1; new_project(0);       /* (empty, as said: not the demo's loop; 3.1.2) */
     }
+#ifdef S3_BLE
+    /* Explicit power-on chord, before audio, USB and the panel ISR. Only this boot
+     * mode lends the FX buffer to the module. The build checks both bounds. */
+    if (panel_buttons() == ((1u << BTN_OCT_UP) | (1u << BTN_SAVE)) && lsb == 60 && !flash_open()) {
+        uint8_t *image = (uint8_t *)(uintptr_t)0x01c70000u;
+        uint32_t expected = *(volatile const uint32_t *)(uintptr_t)0x020003fcu;
+        if (expected && !flash_read(0x97000u, image, 32768) && crc32_ieee(0, image, 32768) == expected) {
+            panel_dark();
+            __asm__ volatile("csync" ::: "memory");
+            ((void (*)(void))(uintptr_t)image)();
+        }
+        memset(image, 0, 32768);  /* missing/mismatched module: normal boot */
+    }
+#endif
     boot_flash();
     BOOT_STEP(16);
     mp_usb.sxe = ed_rx; mp_usb.sxe_cap = sizeof ed_rx;

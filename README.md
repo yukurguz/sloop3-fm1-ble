@@ -1,3 +1,8 @@
+> **FM-1 BLE project transfer · experimental fork**
+> [Руководство и сборка](ble/README.md) · [Phone client source](web/projects.html)
+> PC-tested only. The original installer linked below does not deploy the BLE module.
+> This branch uses the 32 KiB SLOOP 2.8 section storage for the optional radio module.
+
 # SLOOP 3
 
 **A free groovebox firmware for the M-VAVE FM-1, rewritten from scratch.** Five tracks, 13 sound engines, 153

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#13161a">
+<title>Проекты FM-1 · SLOOP 3</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--paper:#13161a;--panel:#1e2227;--ink:#f3f5ef;--soft:#b2b9bf;--green:#b8f66d;--edge:#363d42}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+main{max-width:620px;margin:auto;padding:24px 18px 56px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding-bottom:16px;border-bottom:1px solid var(--edge);font:700 14px ui-monospace,monospace;letter-spacing:1.5px}
+header svg{vertical-align:middle;margin-right:8px} #led{font-size:12px;letter-spacing:0;color:var(--soft)}
+#led:before{content:"";display:inline-block;background:currentColor;border-radius:100%;width:7px;height:7px;margin:0 7px 1px 0}
+#led.on,b{color:var(--green)} h1{font-size:clamp(32px,8vw,40px);letter-spacing:-1.5px;margin:22px 0 16px}
+h2{font-size:20px;letter-spacing:-.45px;margin:0} p{margin:8px 0 14px;color:var(--soft);font-size:15px}
+section{border:1px solid var(--edge);border-radius:19px;padding:18px;background:var(--panel);margin:14px 0}
+button,input,.pick{appearance:none;font:inherit;font-weight:600;color:var(--ink);background:#2d343a;padding:12px 15px;border:1px solid transparent;border-radius:12px;min-height:47px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,.pick:focus-within{outline:2px solid var(--green);outline-offset:3px}
+.primary{color:#15200c;background:var(--green);width:100%}
+button:disabled{opacity:.5;cursor:auto}
+input{width:100%;background:#14181c;border-color:var(--edge);margin:7px 0 12px;font-weight:400}
+#pin{font:26px ui-monospace,monospace;text-align:center;letter-spacing:.3em}
+label{font-size:14px;color:var(--soft)}
+#notice{overflow-wrap:anywhere;color:var(--green);margin:12px 0 0} #notice.error{color:#ffb690}
+small,footer{font-size:13px;color:var(--soft)} kbd{font:600 13px ui-monospace,monospace;color:var(--ink);background:#30363b;border-radius:5px;padding:2px 5px}
+progress{accent-color:var(--green);width:100%;height:7px;margin:16px 0 0}
+.library{margin:26px 0 8px}.pick{font-size:14px;display:inline-flex;align-items:center;position:relative;overflow:hidden}
+.pick input{position:absolute;opacity:0;inset:0;margin:0;height:100%}
+article{border-bottom:1px solid var(--edge);padding:17px 0}
+article strong{display:block;overflow-wrap:anywhere} article small{display:block;margin:4px 0 11px;font-variant-numeric:tabular-nums}
+article button{font-size:14px;padding:9px 12px;min-height:44px}
+.actions{display:flex;flex-wrap:wrap;gap:7px} .send{color:var(--green)}
+footer{margin-top:22px} summary{cursor:pointer;color:var(--ink);padding:12px 0;font-weight:600}
+#stop{margin-top:12px;width:100%} #disconnect{padding:7px 10px;min-height:40px;font-size:14px}
+</style>
+<main>
+<header><span><svg width="29" height="22" viewBox="0 0 29 22" aria-hidden="true"><path d="M2 10v3m6-9v14m6-17v20m6-14v8m6-5v3" fill="none" stroke="#b8f66d" stroke-width="4" stroke-linecap="round"/></svg>SLOOP 3</span><span id="led">Нет связи</span></header>
+<h1>Проекты FM-1</h1>
+<section>
+<div class="row"><h2 id="title">Подключение</h2><button hidden id="disconnect">Отключить</button></div>
+<div id="setup">
+<p>На FM-1 с прошивкой BLE включи питание, удерживая <kbd>OCT+</kbd> и <kbd>SAVE</kbd>. Отпусти их, когда появится экран обмена.</p>
+<button id="connect" class="primary">Подключить FM-1</button>
+</div>
+<form id="login" hidden>
+<p>Введи 6 цифр с экрана синтезатора.</p>
+<input id="pin" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" aria-label="Код FM-1" autocomplete="off" required>
+<button class="primary">Продолжить</button>
+</form>
+<div id="device" hidden>
+<p>Скопируй последний сохранённый проект в библиотеку телефона.</p>
+<label>Название проекта<input id="name" maxlength="80" placeholder="Новый проект"></label>
+<button id="backup" class="primary">Сохранить на телефон</button>
+</div>
+<progress hidden id="progress" max="1" value="0"></progress>
+<p id="notice" role="status" aria-live="polite"></p>
+<button id="stop" hidden>Прервать передачу</button>
+</section>
+<div class="library row"><h2>На телефоне</h2>
+<label class="pick">Добавить .s3p<input type="file" id="add" accept=".s3p" multiple></label></div>
+<div id="list"><p>Здесь появятся сохранённые проекты.</p></div>
+<footer>
+<details><summary>Как сохранить и вернуть трек</summary>
+Сначала сохрани трек на FM-1. В режиме обмена звук отключён. Перед загрузкой на FM-1 страница создаст копию предыдущего проекта. Сверь код файла на обоих экранах и нажми SAVE для записи или REC для отмены. Дождись SAVED и перезапусти FM-1.
+</details>
+Копии хранятся в этом браузере. Чтобы не потерять их при очистке данных, скачай файлы .s3p. Используй Chrome на Android и HTTPS. Обмен по BLE без шифрования, подключайся в доверенном месте.
+</footer>
+</main>
+<script src="projects.js"></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let db,device,link,ready=false,busy=false,serial=0;
+const stamp=()=>new Date().toLocaleString('ru-RU');
+function status(msg,error=false) {
+  el('notice').textContent=msg;
+  el('notice').classList.toggle('error',error);
+}
+function update() {
+  el('setup').hidden=!!link;
+  el('disconnect').hidden=!link || busy;
+  el('login').hidden=!link || ready;
+  el('device').hidden=!ready;
+  el('title').textContent=ready?'Память FM-1':link?'Код подключения':'Подключение';
+  el('led').classList.toggle('on',ready);
+  el('led').textContent=ready?'Подключено':link?'Ожидание кода':'Нет связи';
+  for(const b of document.querySelectorAll('button, input')) {
+    b.disabled=(b.id!=='stop' && busy) || (b.classList.contains('send') && !ready);
+  }
+  el('stop').hidden=!busy || !ready;
+  el('progress').hidden=!busy || !ready;
+}
+function closeLink(message) {
+  const old=device;
+  serial++; link=null; device=null; ready=false; busy=false;
+  if(old?.gatt.connected) old.gatt.disconnect();
+  update(); status(message);
+}
+async function task(fn) {
+  if(busy) return;
+  const run=serial;
+  busy=true; el('progress').value=0; update();
+  try { await fn(); }
+  catch(e) {
+    if(run!==serial) return;
+    if(ready && e.code===1) { closeLink('Сеанс истёк. Подключись заново.'); return; }
+    if(ready && !e.code) { closeLink(e.message); return; }
+    status(e.name==='NotFoundError'?'FM-1 не выбран.':e.message,true);
+  } finally {
+    if(run===serial) { busy=false;update(); }
+  }
+}
+function openLibrary() {
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('sloop-projects',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('library',{keyPath:'id',autoIncrement:true});
+    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>resolve(req.result);
+  });
+}
+async function library(write) {
+  const handle=await db;
+  return new Promise((resolve,reject)=>{
+    const t=handle.transaction('library',write?'readwrite':'readonly');
+    const store=t.objectStore('library');
+    const req=write?write(store):store.getAll();
+    t.oncomplete=()=>resolve(req.result);
+    t.onabort=()=>reject(t.error || Error('Не удалось записать проект в браузере.'));
+  });
+}
+async function keep(data,name) {
+  checkFile(data);
+  await library(s=>s.add({name:name.trim()||'Проект '+stamp(),date:stamp(),data,crc:crc32(data)}));
+  await render();
+}
+function download(row) {
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([row.data],{type:'application/octet-stream'}));
+  a.href=url; a.download=row.name.replace(/[^\p{L}\p{N}_. -]/gu,'_')+'.s3p';
+  a.click(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function progress(n) { el('progress').value=n; }
+async function send(row) {
+  const current=link;
+  if(!ready || !current || !confirm('Загрузить «'+row.name+'» на FM-1? Перед заменой сохраним копию текущего проекта в браузере.')) return;
+  if(crc32(row.data)!==row.crc) throw Error('Локальная копия повреждена.');
+  el('notice').scrollIntoView({block:'center'});
+  status('Сохраняю предыдущий проект…');
+  try { await keep(await current.get(progress),'Автокопия '+stamp()); }
+  catch(e) { if(e.code!==4) throw e; }
+  if(link!==current) return;
+  status('Передаю «'+row.name+'»…');
+  const digest=await current.stage(row.data,progress);
+  if(link!==current) return;
+  status('Сверь код '+digest+' на FM-1. За 30 секунд нажми SAVE для записи или REC для отмены.');
+  await current.confirm();
+  if(link!==current) return;
+  status('Проверяю сохранённый проект…');
+  const saved=await current.get(progress);
+  if(saved.length!==row.data.length || !saved.every((x,i)=>x===row.data[i])) throw Error('Проект после записи отличается. Проверь данные.');
+  status('Записано и проверено. Перезапусти FM-1 для воспроизведения.');
+}
+async function render() {
+  const rows=await library();
+  const list=el('list'); list.replaceChildren();
+  if(!rows.length) list.textContent='Здесь появятся сохранённые проекты.';
+  for(const row of rows.reverse()) {
+    const item=document.createElement('article');
+    const name=document.createElement('strong');name.textContent=row.name;
+    const info=document.createElement('small');info.textContent=row.date+' · '+row.data.length+' Б · '+hex(row.crc);
+    const buttons=document.createElement('div');buttons.className='actions';
+    function button(label,fn,cls='') {
+      const b=document.createElement('button'); b.className=cls; b.textContent=label; b.onclick=fn;buttons.append(b);
+    }
+    button('На FM-1',()=>task(()=>send(row)),'send');
+    button('Скачать',()=>download(row));
+    button('Удалить',()=>task(async()=>{
+      if(confirm('Удалить из этого браузера «'+row.name+'»?')) {
+        await library(s=>s.delete(row.id)); await render();
+      }
+    }));
+    item.append(name,info,buttons); list.append(item);
+  }
+  update();
+}
+el('connect').onclick=()=>task(async()=>{
+  if(!isSecureContext || !navigator.bluetooth) throw Error('Для Bluetooth открой страницу по HTTPS в Chrome на Android.');
+  status('Выбери S3 Projects.');
+  const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SERVICE]}]});
+  device=dev;
+  dev.addEventListener('gattserverdisconnected',()=>{ if(dev===device) closeLink('Связь прервана. При повторном подключении проверь проект.'); });
+  try {
+    const server=await dev.gatt.connect();
+    const service=await server.getPrimaryService(SERVICE);
+    const io=await service.getCharacteristic(IO);
+    if(dev!==device) return;
+    link=new Link(io); el('pin').value=''; status('');
+  } catch(e) { if(device===dev) closeLink('Не удалось открыть сервис S3 Projects. Перезапусти режим обмена.'); }
+});
+el('login').onsubmit=e=>{
+  e.preventDefault();
+  task(async()=>{await link.auth(el('pin').value); ready=true; el('pin').value=''; status('Связь установлена.');});
+};
+el('disconnect').onclick=()=>closeLink('Отключено.');
+el('stop').onclick=()=>closeLink('Связь прервана. Если уже нажал SAVE, дождись конца записи на FM-1.');
+el('backup').onclick=()=>task(async()=>{
+  status('Читаю сохранённый проект…');
+  await keep(await link.get(progress),el('name').value);
+  el('name').value=''; status('Проект проверен и добавлен в библиотеку.');
+});
+el('add').onchange=e=>task(async()=>{
+  const files=Array.from(e.target.files);e.target.value='';
+  for(const f of files) {
+    if(f.size>52992) throw Error('Файл слишком большой.');
+    await keep(new Uint8Array(await f.arrayBuffer()),f.name.replace(/\.s3p$/i,''));
+  }
+  if(files.length) status('Добавлено в библиотеку — '+files.length+'.');
+});
+db=openLibrary();
+render().catch(()=>status('Хранилище браузера недоступно. Разреши хранение данных сайта.',true));
+update();
+</script>
+</html>

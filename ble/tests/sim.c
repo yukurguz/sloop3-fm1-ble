@@ -2,6 +2,7 @@
  * Line-based host bridge. Use the real ATT server, file protocol, SLOOP
  * serializer and dual-bank store. Only the physical link, screen and NOR are fake. */
 #include <assert.h>
+#include <stdlib.h>
 #include "../mailbox.h"
 #include "../transfer.h"
 #define main original_store_tests
@@ -57,6 +58,10 @@ int main(void) {
         uint8_t p[23]={0x12,H_MIDI_IO,0},r[20];
         if(line[0]=='!') {
             if(line[1]=='e') fail_read=1;
+            else if(line[1]=='m') list_input(&s,atoi(line+2),0,0);
+            else if(line[1]=='l') list_input(&s,0,1,0);
+            else if(line[1]=='c') list_input(&s,0,0,1);
+            else if(line[1]=='t') { puts(list_title(&s) ? list_title(&s) : "-"); continue; }
             else if(line[1]=='d') {
                 bll.state=0; ble_host_disconnected(0);
                 assert(!linked && !available && !pending);

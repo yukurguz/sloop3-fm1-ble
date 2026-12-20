@@ -68,7 +68,7 @@ static void radio_start(void) {
     irq_on();
 }
 
-static void screen(const char *title,const char *number,const char *action) {
+static void frame(const char *title,const char *number,const char *action,int browse) {
     panel_dark();
     /* Dedicated 3840 bytes below the radio ISR stack; DMA owns it until idle. */
     uint16_t *px=(uint16_t *)0x01c78000;
@@ -76,23 +76,38 @@ static void screen(const char *title,const char *number,const char *action) {
         while (lcd_tile_busy()) {}
         gfx_target(px,0,y,240,8);
         gfx_fill(0,0,240,240,0x0843);
-        gfx_text_c(&font_m,120,22,"SLOOP 3  /  BLE",0x4fbf);
+        gfx_text_c(&font_m,120,22,browse?"PHONE  /  LIBRARY":"SLOOP 3  /  BLE",0x4fbf);
         gfx_text_c(&font_m,120,72,title,0xffff);
         gfx_text_c(&font_m,120,108,number,0xffac);
         gfx_text_c(&font_m,120,158,action,0xffff);
-        gfx_text_c(&font_m,120,204,linked?"DISCONNECT TO EXIT":"HOME TO EXIT",0x9d16);
+        gfx_text_c(&font_m,120,204,browse?"PLAY LOAD  REC BACK":linked?"DISCONNECT TO EXIT":"HOME TO EXIT",0x9d16);
         gfx_finish(px,240*8);
         lcd_tile_start(0,y,240,8,px);
     }
     while (lcd_tile_busy()) {}
 }
+static void screen(const char *title,const char *number,const char *action) {
+    frame(title,number,action,0);
+}
+static char *decimal(char *p,unsigned value) {
+    unsigned div=10000;
+    while (div>1 && div>value) div/=10;
+    for (;div;div/=10) *p++='0'+value/div%10;
+    return p;
+}
 static void draw(struct session *s) {
-    char number[9]={0};
+    char number[14]={0};
     if (!linked) { screen("CONNECT PHONE","S3 PROJECTS","WAITING"); return; }
     if (s->phase==IDLE) {
         uint32_t v=s->pin;
         for (int i=5;i>=0;i--) { number[i]='0'+v%10; v/=10; }
         screen("PHONE CODE",number,"ENTER ON PHONE");
+    } else if (s->phase==BROWSING) {
+        char *p=decimal(number,s->list.index+1);
+        *p++=' '; *p++='/'; *p++=' ';
+        decimal(p,s->list.count);
+        const char *name=list_title(s);
+        frame(number,name?name:"...",s->list.action?"PLEASE WAIT":"OCT +/-  SELECT",1);
     } else if (s->phase==CONFIRM) {
         for (int i=0;i<8;i++) number[i]="0123456789ABCDEF"[(s->crc>>(28-4*i))&15];
         screen("REPLACE SONG?",number,"SAVE YES  REC NO");
@@ -114,12 +129,13 @@ void radio_entry(void) {
     project_storage();
     radio_start();
     progress("PANEL");
-    struct session s={0};
+    static struct session s;
     uint32_t seen=~0u,confirm_at=0,activity=0,rel;
     int shown=-1;
     for (;;) {
         panel_step(); time_wait_us(70);
         unsigned buttons=panel_button_edges(&rel);
+        int clicks=panel_enc_take(ENC_SELECT);
         if (!linked && (buttons&(1u<<BTN_HOME)) && s.phase!=WRITING) {
             irq_off();
             CSYNC();
@@ -134,16 +150,17 @@ void radio_entry(void) {
             shown=-1;
             activity=now;
         }
-        if (shown!=(int)s.phase) {
+        if (shown!=(int)s.phase || (s.phase==BROWSING && s.list.dirty)) {
             if (s.phase==CONFIRM) confirm_at=now;
+            s.list.dirty=0;
             draw(&s); shown=s.phase;
             (void)panel_button_edges(&rel);
-            buttons=0;
+            buttons=0; clicks=0;
         }
         if (!linked || generation!=seen) continue;
         if (s.phase==CONFIRM) {
-            if (now-confirm_at>1800000000u || (buttons&(1u<<13))) s.phase=READY;
-            else if (buttons&(1u<<9)) {
+            if (now-confirm_at>1800000000u || (buttons&(1u<<BTN_REC))) s.phase=READY;
+            else if (buttons&(1u<<BTN_SAVE)) {
                 /* Physical approval is the commit point. Once started the
                  * write finishes locally even if the radio disconnects. */
                 if (seen!=generation) continue;
@@ -157,6 +174,9 @@ void radio_entry(void) {
             }
         } else if (s.phase!=IDLE && s.phase!=LOCKED && now-activity>2700000000u) {
             s.phase=LOCKED;
+        } else if (s.phase==BROWSING) {
+            int delta=clicks+!!(buttons&(1u<<BTN_OCT_UP))-!!(buttons&(1u<<BTN_OCT_DOWN));
+            list_input(&s,delta,buttons&(1u<<BTN_PLAY),buttons&(1u<<BTN_REC));
         }
         if (pending) {
             uint8_t q[20],r[20];

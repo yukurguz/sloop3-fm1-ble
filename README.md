@@ -1,6 +1,6 @@
 > **FM-1 BLE project transfer · experimental fork**
-> [Руководство и сборка](ble/README.md) · [Phone client source](web/projects.html)
-> PC-tested only. The original installer linked below does not deploy the BLE module.
+> [Руководство и сборка](ble/README.md) · [Android](android/README.md) · [Windows](installer/README.md) · [Releases](https://github.com/yukurguz/sloop3-fm1-ble/releases)
+> BLE test.1 was verified on one FM-1. Use the dedicated Windows installer for BLE builds.
 > This branch uses the 32 KiB SLOOP 2.8 section storage for the optional radio module.
 
 # SLOOP 3

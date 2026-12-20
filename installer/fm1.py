@@ -23,8 +23,8 @@ PROFILE = {
 IDENTITY = (*PROFILE, 'unit id', 'chip key')
 HASH = {
     'original.area': '8c6e4344ed76a22bca27de8ac4a51e4489d840eb33542c7a7a48f839232df828',
-    'fw.area': 'ed41c39710276d97581f949efd0652d87bd792f0810bbda846e247730784a243',
-    'projects.slot': 'd088a86b820811f169a0e419ea20b58eb16d6cf4cf5bd79f5dc454453d2465d2',
+    'fw.area': '8e6029451afba57b464d270f3c3d62421e4ab7703fbd7c8990850cd8bd64d187',
+    'projects.slot': 'a387aef3d5a1979686ab404a0e5753e696e8dacc2859b2fc1d3aef8561a10e11',
     'fwpkg.js': '9259170b36f0d25ea28ffe1c6ccd8d7f96cf667d02dbd1c7c85a49e606ffc216',
     'M-Flasher.exe': 'e268adff8826748231ef34db2b1bca7940e6b247f74a0082851abe21cf7c8b22',
 }
@@ -34,6 +34,9 @@ HASH = {
 PREVIOUS_BUILD = '81e61821f4f9ab119c264d4311c604bf14079e115ba37f152ed53182db53b794'
 PREVIOUS_AREA = '2ed895d54afb94bdbd1f0d0ecdc8b23cea514ef918609cebfae8315f4a2efe79'
 PREVIOUS_SLOT = '32acabdc44a7f8aaefb08a7b2cd8f5d2b21dd1606eb6b4a2c4c9bd00b56f8f2e'
+BLE1_BUILD = 'ed41c39710276d97581f949efd0652d87bd792f0810bbda846e247730784a243'
+BLE1_AREA = '57402fc994bab5069100c81e2e175f029506b63473fc76a5b4f591aba4d82222'
+BLE1_SLOT = 'd088a86b820811f169a0e419ea20b58eb16d6cf4cf5bd79f5dc454453d2465d2'
 
 
 class Refused(Exception):
@@ -139,8 +142,8 @@ class Images:
         require(pages == HEADER + BODY, 'Неожиданная карта различий прошивки.')
 
     def previous(self, raw):
-        return (digest(raw[APP:APP+AREA_SIZE]) == PREVIOUS_AREA
-                and digest(raw[SLOT:END]) == PREVIOUS_SLOT
+        return ((digest(raw[APP:APP+AREA_SIZE]), digest(raw[SLOT:END]))
+                in ((PREVIOUS_AREA, PREVIOUS_SLOT), (BLE1_AREA, BLE1_SLOT))
                 and raw[SAMPLES:APP+AREA_SIZE] == self.stock[SAMPLES-APP:])
 
     def healthy(self, raw):

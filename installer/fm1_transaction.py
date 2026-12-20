@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from fm1 import (APP, AREA_SIZE, BODY, HEADER, RADIO, HASH, PAGE, PREVIOUS_BUILD,
+from fm1 import (APP, AREA_SIZE, BODY, HEADER, RADIO, HASH, PAGE, PREVIOUS_BUILD, BLE1_BUILD,
                  Snapshot, changed, check_plan, digest, ranges, require)
 
 
@@ -37,7 +37,7 @@ def open_copy(ticket):
     snap = Snapshot.load(ticket.parent/'before')
     snap.verify(Snapshot.load(ticket.parent/'repeat'))
     info = receipt(snap)
-    require(read_json(ticket) in (info, dict(info, build=PREVIOUS_BUILD)),
+    require(read_json(ticket) in (info, dict(info, build=PREVIOUS_BUILD), dict(info, build=BLE1_BUILD)),
             'Содержимое резервной копии изменилось.')
     return snap
 

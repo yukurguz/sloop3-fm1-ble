@@ -56,6 +56,39 @@ static int stage(struct session *s) {
     return OK;
 }
 
+const char *list_title(const struct session *s) {
+    const struct catalog *c=&s->list;
+    unsigned i=c->index%5;
+    return c->names[i].index==c->index && c->names[i].text[0] ? c->names[i].text : 0;
+}
+void list_input(struct session *s,int delta,int play,int close) {
+    struct catalog *c=&s->list;
+    if (s->phase!=BROWSING || c->action || !c->count) return;
+    if (close) c->action=LIST_CLOSE;
+    else if (delta) {
+        int next=((int)c->index+delta)%(int)c->count;
+        c->index=next<0 ? next+c->count : next;
+    } else if (play && list_title(s)) c->action=LIST_LOAD;
+    else return;
+    c->dirty=1;
+}
+static unsigned catalog_request(struct session *s,const uint8_t *q,unsigned n,uint8_t *r,unsigned *len) {
+    struct catalog *c=&s->list;
+    if (q[0]==LIST_POLL && n==1) {
+        wr16(r,c->index); r[2]=c->action; r[3]=list_title(s)!=0; *len=4;
+        return OK;
+    }
+    if (q[0]!=LIST_TITLE) return WRONG_STATE;
+    if (n<4 || n>19 || rd16(q+1)>=c->count) return RANGE;
+    for (unsigned k=3;k<n;k++) if (q[k]<32 || q[k]>126) return INVALID;
+    unsigned idx=rd16(q+1), i=idx%5;
+    if (c->action) return OK; /* A prefetch can cross the physical PLAY event. */
+    if (idx==c->index || c->names[i].index==c->index) c->dirty=1;
+    c->names[i].index=idx;
+    memcpy(c->names[i].text,q+3,n-3);
+    c->names[i].text[n-3]=0;
+    return OK;
+}
 static unsigned request(struct session *s,const uint8_t *q,unsigned n,uint8_t *r,unsigned *len) {
     uint32_t off,amount;
     if (s->phase==LOCKED || !s->pin) return DENIED;
@@ -72,7 +105,15 @@ static unsigned request(struct session *s,const uint8_t *q,unsigned n,uint8_t *r
     if (s->phase==WRITING) return WRONG_STATE;
     if (q[0]==CANCEL && n==1) { s->phase=READY; return OK; }
     if (s->phase==CONFIRM) return WRONG_STATE;
+    if (s->phase==BROWSING) return catalog_request(s,q,n,r,len);
     switch (q[0]) {
+    case LIST_OPEN:
+        if (n!=3 || !rd16(q+1)) return RANGE;
+        if (s->phase!=READY && s->phase!=READING && s->phase!=DONE) return WRONG_STATE;
+        memset(&s->list,0,sizeof s->list);
+        s->list.count=rd16(q+1);
+        s->phase=BROWSING;
+        return OK;
     case INFO: {
         if (n!=1) return INVALID;
         unsigned rc=stage(s);

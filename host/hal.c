@@ -158,11 +158,17 @@ void tw_flash_cut(void)
 }
 int flash_open(void) { return 0; }
 uint32_t flash_jedec(void) { return 0x00EF4014u; }
+#ifdef S3_LIVE
+uint32_t tw_read_fault_at;
+#endif
 int flash_read(uint32_t a, void *dst, uint32_t n)
 {
     if (a > TW_FLASH || n > TW_FLASH - a) return -1;
     while (flash_busy()) { }
     adv(n * 400u);                                       /* (20 MHz SPI: 0.4 us a byte) */
+#ifdef S3_LIVE
+    if (tw_read_fault_at && tw_read_fault_at==a) { tw_read_fault_at=0; return -1; }
+#endif
     memcpy(dst, tw_flash + a, n);
     return 0;
 }
@@ -284,8 +290,8 @@ void panel_tick(void) { }
 void panel_glow_us(int us) { (void)us; }
 uint32_t panel_keys(void) { return tw_keys; }
 uint32_t panel_buttons(void) { return tw_btn; }
-uint32_t panel_key_edges(uint32_t *rel) { uint32_t p = tw_keys & ~keys_seen; *rel = keys_seen & ~tw_keys; keys_seen = tw_keys; return p; }
-uint32_t panel_button_edges(uint32_t *rel) { uint32_t p = tw_btn & ~btn_seen; *rel = btn_seen & ~tw_btn; btn_seen = tw_btn; return p; }
+uint32_t panel_key_edges(uint32_t *rel) { uint32_t p = tw_keys & ~keys_seen; if (rel) *rel = keys_seen & ~tw_keys; keys_seen = tw_keys; return p; }
+uint32_t panel_button_edges(uint32_t *rel) { uint32_t p = tw_btn & ~btn_seen; if (rel) *rel = btn_seen & ~tw_btn; btn_seen = tw_btn; return p; }
 int panel_enc_take(int e) { int v = tw_enc[e]; tw_enc[e] = 0; return v; }
 void panel_led(int id, int on) { if (id >= 0 && id < 41) tw_led[id] = (uint8_t)on; }
 uint8_t tw_glow[41]; uint32_t tw_glow_offs;
@@ -315,10 +321,16 @@ static uint64_t cpu_ns(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPU
 /* (3.4.1) TWIN_HALF_US, or tw_half_us (a scenario's): each half's sound costs that much CPU time (a heavy project:
  * the load guard, CPU OVERLOAD) */
 uint32_t tw_half_us; int tw_quiet_half;
+#ifdef S3_LIVE
+uint32_t tw_quiet_halves;
+#endif
 int32_t *audio_free_half(void)
 {
     static int us = -1; if (us < 0) { const char *e = getenv("TWIN_HALF_US"); us = e ? atoi(e) : 0; }
     half_t0 = cpu_ns();
+#ifdef S3_LIVE
+    if (tw_quiet_half) tw_quiet_halves++;
+#endif
     if (tw_quiet_half) tw_quiet_half = 0;
     else if (tw_half_us) adv((uint32_t)tw_half_us * 1000u); else if (us) adv((uint32_t)us * 1000u);
     return abuf + (uint32_t)afill * ahalf;
@@ -330,7 +342,13 @@ void tw_charge(uint32_t ns) { if (ns) adv(ns); }
  * starts its own (store_step): the scenario's thread gets turns inside the interface's round too (audio_yield), where
  * the firmware never leaves the window off */
 volatile uint32_t tw_erase_at; volatile int tw_erase_r;
-void tw_loop_top(void) { uint32_t a = tw_erase_at; if (a) { tw_erase_r = flash_erase_start(a); tw_erase_at = 0; } }
+void (*tw_setup_job)(void);
+void tw_loop_top(void)
+{
+    uint32_t a = tw_erase_at;
+    if (a) { tw_erase_r = flash_erase_start(a); tw_erase_at = 0; }
+    if (tw_setup_job && flash_xip_on()) tw_setup_job();
+}
 void audio_half_done(void)
 {
     tw_half_cpu_ns = cpu_ns() - half_t0;
@@ -370,8 +388,12 @@ int cpu1_start(void)
 int cpu1_running(void) { return 1; }
 int cpu1_run(cpu1_fn fn, uint32_t arg)
 {
-    if (!c1_thread) { job = fn; job_arg = arg; return 1; }
-    pthread_mutex_lock(&c1_mx); job = fn; job_arg = arg; c1_busy = 1; pthread_cond_broadcast(&c1_cv); pthread_mutex_unlock(&c1_mx);
+    /* Match the chip's one-slot mailbox. A speculative follow-up must
+     * never replace a pending job, including in the deferred twin. */
+    if (!c1_thread) { if (job) return 0; job = fn; job_arg = arg; return 1; }
+    pthread_mutex_lock(&c1_mx);
+    if (c1_busy) { pthread_mutex_unlock(&c1_mx); return 0; }
+    job = fn; job_arg = arg; c1_busy = 1; pthread_cond_broadcast(&c1_cv); pthread_mutex_unlock(&c1_mx);
     return 1;
 }
 int cpu1_wait(uint32_t t)
@@ -417,7 +439,11 @@ int usb_midi_put(const uint8_t pk[4]) { if (qout_n >= QN) { lost++; return 0; } 
 uint32_t usb_midi_lost(void) { return lost; }
 void usb_tick(void) { }
 void usb_by_tick(void) { }
+#ifdef TWIN_CAPTURE_TEST
+void usb_audio_put(const int32_t *lr24, uint32_t frames) { tw_capture_usb(lr24, frames); }
+#else
 void usb_audio_put(const int32_t *lr24, uint32_t frames) { (void)lr24; (void)frames; }
+#endif
 void usb_audio_rate(int mode) { (void)mode; }
 void trs_midi_open(void) { }
 int trs_midi_byte(void) { return -1; }

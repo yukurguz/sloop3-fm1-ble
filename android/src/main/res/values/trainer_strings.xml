@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trainer_count">%1$d</string>
+    <string name="trainer_completed">Пройдено %1$d из %2$d</string>
+    <string name="trainer_percent">%1$d%%</string>
+    <string name="trainer_best">Лучший результат\u00A0\u00A0\u00A0%1$d%%</string>
+    <string name="trainer_ms">%1$d мс</string>
+    <string name="trainer_tempo">Темп упражнения %1$d%%</string>
+    <string name="trainer_step">%1$d / %2$d</string>
+    <string name="trainer_hold">Держи %1$s</string>
+    <string name="trainer_wrong">Лишние клавиши\u00A0\u00A0%1$s</string>
+    <string name="trainer_keys_screen">Экранная клавиатура</string>
+    <string name="trainer_keys_radio">Клавиатура FM-1</string>
+    <string name="trainer_keys_prompt">%1$s, сыграй %2$s</string>
+    <string name="trainer_keys_held">%1$s, нажаты %2$s</string>
+</resources>

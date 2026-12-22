@@ -1,0 +1,1332 @@
+{
+  "version": 1,
+  "chapters": [
+    {
+      "id": "start",
+      "title": { "ru": "От первой ноты до петли", "en": "From one note to a loop" },
+      "lessons": [
+        {
+          "id": "first-note",
+          "title": { "ru": "Первая нота", "en": "Your first note" },
+          "setup": { "ru": "На телефоне открой практику. На FM‑1 играй только с выключенной записью на экране TRACKS. Сначала убавь громкость.", "en": "Open the practice on your phone. On the FM‑1, play only from TRACKS with recording off. Turn the volume down first." },
+          "action": { "ru": "На FM‑1 «белые» клавиши внизу, «чёрные» вверху. Пятая слева в нижнем ряду — до (C). Нажми её, отпусти и повтори.", "en": "On FM‑1 the bottom row is the white keys and the top row is the black keys. C is fifth from the left on the bottom. Press, release and repeat." },
+          "check": { "ru": "На экране две отдельные атаки одной клавиши. На FM‑1 её высота зависит от патча и октавы.", "en": "Look for two separate strikes on the same key. The pitch on your FM‑1 depends on the patch and octave." },
+          "notice": { "ru": "Курс для FM‑1 с SLOOP 3.4.4. Практика на экране работает без подключения. Для проверки физических клавиш нужна версия LIVE с TRAIN.", "en": "For FM‑1 with SLOOP 3.4.4. Screen practice works offline. Checking the physical keys requires a LIVE build with TRAIN." },
+          "exercise": {
+            "id": "sloop-first-note",
+            "kind": "notes",
+            "bpm": 100,
+            "title": { "ru": "Первая нота", "en": "Your first note" },
+            "hint": { "ru": "Сыграй C дважды. Это пятая слева в нижнем ряду.", "en": "Play C twice. It’s the fifth key from the left on the bottom row." },
+            "steps": [
+              [128, 600, 0],
+              [128, 600, 0]
+            ]
+          }
+        },
+        {
+          "id": "intervals",
+          "title": { "ru": "Три ступени", "en": "Three notes" },
+          "setup": { "ru": "Работай на экранной клавиатуре. На инструменте используй TRACKS с выключенной REC и свободную мелодическую партию.", "en": "Use the on-screen keyboard or a melodic track on the instrument in TRACKS with REC off." },
+          "action": { "ru": "Найди третью белую ля (A). Положи большой палец правой руки на неё, средний на пятую до (C), мизинец на седьмую ми (E). Сыграй 3, 5, 7, 5.", "en": "Find A on white key 3. Place your right thumb on A, middle finger on C at 5 and little finger on E at 7. Play 3, 5, 7, 5." },
+          "check": { "ru": "Отпусти каждую ноту до следующей. Узор сначала поднимается, затем спускается на одну ступень трезвучия.", "en": "Release each note before the next. The phrase rises, then comes down one chord tone." },
+          "notice": { "ru": "", "en": "" },
+          "exercise": {
+            "id": "sloop-intervals",
+            "kind": "melody",
+            "bpm": 100,
+            "title": { "ru": "Три ступени", "en": "Three notes" },
+            "hint": { "ru": "Ля, до, ми, до. По одной ноте на долю.", "en": "A, C, E, C. One note per beat." },
+            "steps": [
+              [16, 600, 0],
+              [128, 600, 0],
+              [2048, 600, 0],
+              [128, 600, 0]
+            ]
+          }
+        },
+        {
+          "id": "minor",
+          "title": { "ru": "Три ноты вместе", "en": "Three notes together" },
+          "setup": { "ru": "Оставь пальцы на белых 3, 5 и 7. Начни на экране, если на синтезаторе выбран монофонический бас.", "en": "Keep your fingers on white keys 3, 5 and 7. Start on the screen if the synth is set to a monophonic bass." },
+          "action": { "ru": "Нажми все три клавиши вместе. Получится ля минор (Am). Отпусти, перемести руку на одну белую влево и сыграй 2, 4 и 6 вместе. Это соль мажор (G).", "en": "Press the three keys together for A minor (Am). Release, move one white key to the left and play 2, 4 and 6 together for G major (G)." },
+          "check": { "ru": "Обе формы занимают пять белых клавиш от нижней до верхней ноты. У первого аккорда середина звучит мягче.", "en": "Both shapes span five white keys from bottom to top. Listen for the darker middle note of the first chord." },
+          "notice": { "ru": "", "en": "" },
+          "exercise": {
+            "id": "sloop-minor",
+            "kind": "chords",
+            "bpm": 100,
+            "title": { "ru": "Три ноты вместе", "en": "Three notes together" },
+            "hint": { "ru": "Am и G. Каждому аккорду дай две доли.", "en": "Am then G. Give each chord two beats." },
+            "steps": [
+              [2192, 1200, 0],
+              [580, 1200, 0]
+            ]
+          }
+        },
+        {
+          "id": "coordinate",
+          "title": { "ru": "Ноты и шаги", "en": "Notes and steps" },
+          "setup": { "ru": "Пока оставайся на экране телефона. Представь один такт из четырёх равных долей.", "en": "Stay on the phone for now. Picture a bar made of four equal beats." },
+          "action": { "ru": "Сосчитай «раз-и, два-и, три-и, четыре-и». На каждое число играй белую 3. На каждое «и» играй белую 7. Клавиша говорит, что играть. Шаг говорит, когда.", "en": "Count “one and two and three and four and”. Play white key 3 on each number and 7 on each “and”. The key tells you what to play. The step tells you when." },
+          "check": { "ru": "Восемь атак заполняют такт. На сетке из 16 шагов это шаги 1, 3, 5, 7, 9, 11, 13, 15.", "en": "Eight attacks fill the bar. On a 16-step grid they fall on 1, 3, 5, 7, 9, 11, 13, 15." },
+          "notice": { "ru": "", "en": "" },
+          "exercise": {
+            "id": "sloop-coordinate",
+            "kind": "melody",
+            "bpm": 100,
+            "title": { "ru": "Ноты и шаги", "en": "Notes and steps" },
+            "hint": { "ru": "Чередуй 3 и 7 по восьмым четыре раза.", "en": "Alternate 3 and 7 in eighth notes four times." },
+            "steps": [
+              [16, 300, 0],
+              [2048, 300, 0],
+              [16, 300, 0],
+              [2048, 300, 0],
+              [16, 300, 0],
+              [2048, 300, 0],
+              [16, 300, 0],
+              [2048, 300, 0]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "title": { "ru": "Подготовка FM‑1", "en": "Set up your FM‑1" },
+      "lessons": [
+        {
+          "id": "backup",
+          "title": { "ru": "Сначала отдельная копия", "en": "Back up first" },
+          "setup": { "ru": "В FM‑1 одно рабочее место. Автосохранение запоминает правки. Если важен прежний вариант, убедись, что он уже есть на телефоне или ПК.", "en": "The FM‑1 has one working project. Autosave remembers edits. If the previous version matters, make sure it is already on your phone or computer." },
+          "action": { "ru": "На TRACKS останови PLAY. Только если хочешь зафиксировать текущий вариант, нажми SAVE дважды до PROJECT 3/3 и поверни ручку 1 SAVE вправо. Дождись SAVED. Для отдельной копии в подключённом приложении выбери «Сохранить на телефон».", "en": "Stop playback on TRACKS. Only if you want to keep the current edits, tap SAVE twice to reach PROJECT 3/3 and turn knob 1 SAVE right. Wait for SAVED. In the connected app choose “Сохранить на телефон” to make a separate copy." },
+          "check": { "ru": "Проверь имя и дату копии в библиотеке. Если телефон не подключён, сначала пройди урок подключения в разделе LIVE или сделай копию через редактор USB.", "en": "Check the copy name and date in the library. If disconnected, visit the LIVE connection lesson first or make a backup with the USB editor." },
+          "notice": { "ru": "SAVED обновляет проект в инструменте. Это не запасная копия. Без проверенной внешней копии оставь текущий проект как есть.", "en": "SAVED updates the project inside the instrument. It does not create a separate backup. Leave the project untouched until you have a verified external copy." }
+        },
+        {
+          "id": "sandbox",
+          "title": { "ru": "Место для тренировки", "en": "Set aside a practice project" },
+          "setup": { "ru": "Нужен пустой учебный проект. Если он уже открыт, ничего не создавай. Остальные упражнения можно изучать на телефоне без правки FM‑1.", "en": "Use an empty practice project. If one is open already, keep it. You can also read the lessons and practise on the phone without editing your FM‑1." },
+          "action": { "ru": "Только если ты решил заменить рабочий проект и проверил копию, открой с TRACKS страницу SAVE → SAVE → PROJECT 3/3. Поверни ручку 2 NEW вправо. Для подтверждения AGAIN FOR A NEW ONE повтори через полсекунды. Если сомневаешься, подожди больше трёх секунд.", "en": "Only if you have decided to replace the working project and checked the backup, go from TRACKS to SAVE → SAVE → PROJECT 3/3. Turn knob 2 NEW right. Confirm AGAIN FOR A NEW ONE with another turn after half a second. If unsure, wait more than three seconds." },
+          "check": { "ru": "После NEW PROJECT вернись кнопкой HOME на TRACKS. Запись и проигрывание выключены. У всех пяти дорожек пустые паттерны.", "en": "After NEW PROJECT, press HOME for TRACKS. Recording and playback are off. All five tracks have empty patterns." },
+          "notice": { "ru": "Дальше все правки делай только в учебном проекте. Повторять NEW перед каждым уроком не нужно.", "en": "Make all edits below in your practice project only. Do not create a new project for every lesson." },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "tracks": 0,
+              "playing": 0,
+              "recording": 0
+            }
+          }
+        },
+        {
+          "id": "navigation",
+          "title": { "ru": "Пять дорожек", "en": "Five tracks" },
+          "setup": { "ru": "Если открыт редактор, коротко нажми HOME. Если видишь визуализатор, снова нажми HOME до TRACKS.", "en": "If you are in an editor, tap HOME. If you see the visualiser, tap HOME again to get to TRACKS." },
+          "action": { "ru": "Поверни ALGORITHM от 1 до 5. Первые четыре дорожки играют ноты. Пятая играет ударные. Остановись на 5 и на TRACKS коротко нажми белые 1, 3 и 5 по очереди.", "en": "Turn ALGORITHM from 1 to 5. Tracks 1–4 play pitched notes. Track 5 plays drums. Leave 5 selected and tap white keys 1, 3 and 5 in turn on TRACKS." },
+          "check": { "ru": "Должны прозвучать KICK, SNARE и HAT. Проверка номера дорожки не оценивает выбранный набор на слух.", "en": "You should hear KICK, SNARE and HAT. The track check only confirms which track is selected." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "track": 5
+            }
+          },
+          "exercise": {
+            "id": "sloop-navigation",
+            "kind": "drums",
+            "bpm": 100,
+            "title": { "ru": "Пять дорожек", "en": "Five tracks" },
+            "hint": { "ru": "TRACKS, дорожка 5. Белые 1, 3, 5.", "en": "TRACKS, track 5. White keys 1, 3, 5." },
+            "steps": [
+              [1, 600, 0],
+              [16, 600, 0],
+              [128, 600, 0]
+            ]
+          }
+        },
+        {
+          "id": "tempo",
+          "title": { "ru": "Пульс 100 BPM", "en": "Set a 100 BPM pulse" },
+          "setup": { "ru": "Считаем в размере 4/4. Используй внутренний темп. Если рядом с BPM горит EXT, темп задаёт внешний MIDI Clock.", "en": "Count in 4/4. Use internal tempo. EXT next to BPM means an external MIDI clock is in control." },
+          "action": { "ru": "Короткими нажатиями GLO найди GLOBAL. Ручкой 1 поставь BPM 100, ручкой 2 SWING 0, ручкой 3 CLICK ON. Запусти PLAY и отсчитай четыре щелчка. Останови PLAY и верни CLICK OFF.", "en": "Tap GLO until you see GLOBAL. Set knob 1 BPM to 100, knob 2 SWING to 0 and knob 3 CLICK to ON. Press PLAY and count four clicks. Stop with PLAY and return CLICK to OFF." },
+          "check": { "ru": "Один такт длится 2,4 секунды. Значение BPM остаётся 100 после остановки.", "en": "One bar lasts 2.4 seconds. BPM should stay at 100 after you stop." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "bpm": 100,
+              "swing": 0,
+              "playing": 0
+            }
+          }
+        },
+        {
+          "id": "grid",
+          "title": { "ru": "Шаг, доля, такт", "en": "Step, beat, bar" },
+          "setup": { "ru": "На TRACKS выбери дорожку 5. Здесь и дальше «зажми» означает держать кнопку до конца действия. «Нажми» означает короткое нажатие.", "en": "Select track 5 on TRACKS. “Hold” means keep the button down through the action. “Tap” means press and release." },
+          "action": { "ru": "Зажми SEQ. На STEPS ручка 2 задаёт DIV, ручка 4 — STEPS. Выбери 1/16 и 16. Отпусти SEQ. Сейчас один шаг равен четверти доли, а все 16 шагов занимают такт.", "en": "Hold SEQ. On STEPS, knob 2 controls DIV and knob 4 controls STEPS. Set 1/16 and 16. Release SEQ. Each step lasts a quarter of a beat, so 16 steps make a bar." },
+          "check": { "ru": "На шагах 1, 5, 9 и 13 начинаются четыре доли. На сетке 1/8 для такой же длительности хватило бы восьми шагов.", "en": "The four beats start on steps 1, 5, 9 and 13. At 1/8, eight steps would cover the same time." },
+          "notice": { "ru": "Длина задана только выбранному паттерну. Проверяй её на каждой дорожке. Сокращай длину только на пустом материале.", "en": "Length applies to the selected pattern. Check each track separately. Shorten the pattern only while empty." },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "steps": 16,
+              "div": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "drums",
+      "title": { "ru": "Дорожка 5 · Пульс", "en": "Track 5 · Pulse" },
+      "lessons": [
+        {
+          "id": "kick",
+          "title": { "ru": "Четыре удара бочки", "en": "Four kicks" },
+          "setup": { "ru": "Выбери 5 на TRACKS, затем коротко нажми SEQ до сетки DRUMS. Должны быть видны SOUND, STEP, HIT и LEVEL.", "en": "Select 5 on TRACKS and tap SEQ to get to the DRUMS grid. Look for SOUND, STEP, HIT and LEVEL." },
+          "action": { "ru": "Поверни ручку 1 SOUND до KICK. Нажми белые 1, 5, 9 и 13 по одному разу. В сетке они ставят шаги одного звука. Запусти PLAY.", "en": "Turn knob 1 SOUND to KICK. Tap white keys 1, 5, 9 and 13 once each. In the grid they place steps for one sound. Start PLAY." },
+          "check": { "ru": "В строке KICK горят четыре клетки через равные промежутки. Если лишняя клетка включена, нажми соответствующую белую ещё раз.", "en": "Look for four equally spaced cells on the KICK row. If another cell is lit, tap the corresponding white key again." },
+          "notice": { "ru": "При поддержке проверки сетки приложение сверит позиции и инструменты. Кнопка REC для ввода шагов не нужна.", "en": "With grid checks available, the app compares positions and drum sounds. You do not need REC for step entry." },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "engine": 1,
+              "notes": 4,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "",
+              "",
+              "1",
+              "",
+              "",
+              "",
+              "1",
+              "",
+              "",
+              "",
+              "1",
+              "",
+              "",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "clap",
+          "title": { "ru": "Хлопок на два и четыре", "en": "Clap on two and four" },
+          "setup": { "ru": "Оставь сетку DRUMS открытой. Белые клавиши по-прежнему обозначают время.", "en": "Stay on the DRUMS grid. The white keys still mark positions in time." },
+          "action": { "ru": "Ручкой 1 смени SOUND с KICK на CLAP. Нажми белые 5 и 13. На этих шагах теперь по два звука. Для сравнения отключи хлопок на 13 и верни тем же нажатием.", "en": "Turn knob 1 SOUND from KICK to CLAP. Tap white keys 5 and 13. These steps now have two sounds each. Tap 13 to take out that clap and tap it once more to put it back." },
+          "check": { "ru": "В такте слышны четыре низких удара и два хлопка. Вторая и четвёртая доли стали заметнее.", "en": "Listen for four low hits and two claps in the bar. Beats two and four should stand out." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "notes": 6,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "",
+              "",
+              "14",
+              "",
+              "",
+              "",
+              "1",
+              "",
+              "",
+              "",
+              "14",
+              "",
+              "",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "hats",
+          "title": { "ru": "Хэт между ударами", "en": "Hats between the kicks" },
+          "setup": { "ru": "Дорожка 5, сетка DRUMS. Считай вслух «раз-и, два-и, три-и, четыре-и».", "en": "Track 5, DRUMS grid. Count “one and two and three and four and”." },
+          "action": { "ru": "Ручкой 1 выбери HAT. Включи 3, 7, 11 и 15 на все «и». Добавь подхваты на 4 и 12. В следующем уроке убавим их громкость.", "en": "Use knob 1 to select HAT. Enter 3, 7, 11 and 15 on the offbeats. Add two pickup hits on 4 and 12. We will soften those next." },
+          "check": { "ru": "На строке HAT шесть отметок. Послушай две пары соседних ударов.", "en": "The HAT row has six marks. Listen for two pairs of closely spaced hits." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "notes": 12,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              "",
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "velocity",
+          "title": { "ru": "Громкий и тихий удар", "en": "Loud and soft hits" },
+          "setup": { "ru": "Оставь SOUND на HAT. Velocity — сила одного события. Уровень дорожки меняет сразу весь набор.", "en": "Leave SOUND on HAT. Velocity controls one hit. Track level affects the entire kit." },
+          "action": { "ru": "Ручкой 2 STEP выбери 4. Ручкой 4 LEVEL поставь SOFT. Повтори для 12. Если LEVEL показывает прочерк, сначала проверь звук и номер шага.", "en": "Turn knob 2 STEP to 4. Set knob 4 LEVEL to SOFT. Repeat on 12. If LEVEL shows a dash, check the selected sound and step first." },
+          "check": { "ru": "На 3 и 11 остаётся NORM, на 4 и 12 — SOFT. После сильного хэта слышна более тихая тень.", "en": "Steps 3 and 11 should still show NORM. Steps 4 and 12 show SOFT. Listen for a softer second hit in each pair." },
+          "notice": { "ru": "Проверка сравнивает позиции и крайние значения силы. Убедись вручную, что SOFT стоит именно на 4 и 12.", "en": "The check compares positions and velocity extremes. Confirm by eye that SOFT is on steps 4 and 12." },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "notes": 12,
+              "velocityMin": 70,
+              "velocityMax": 100,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              "",
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "swing",
+          "title": { "ru": "Качание шестнадцатых", "en": "Swing the sixteenths" },
+          "setup": { "ru": "Кнопкой HOME вернись на TRACKS. Убедись, что выбран номер 5. Общий SWING оставь на нуле.", "en": "Press HOME for TRACKS. Check that 5 is selected. Leave global SWING at zero." },
+          "action": { "ru": "Зажми SEQ без клавиш. Ручкой 3 сравни SWING 0 и 50. Затем оставь 24. Прислушайся к притормаживанию подхватов на 4 и 12.", "en": "Hold SEQ without any keys. Use knob 3 to compare SWING 0 and 50, then leave it at 24. Listen for the pickups at 4 and 12 moving later." },
+          "check": { "ru": "Первый удар бочки остаётся на месте. Пауза между ударами хэта меняется. На TRACKS ручка 1 добавила бы свинг сразу ко всем дорожкам.", "en": "The first kick stays in place. The pairs of hats start to lilt. Knob 1 on TRACKS would add swing across all tracks." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "swing": 24,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              "",
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "drum-practice",
+          "title": { "ru": "Сыграй свой бит", "en": "Play the beat" },
+          "setup": { "ru": "Нажми HOME до TRACKS, останови PLAY. Убедись, что REC выключена, а белые клавиши снова играют звуки.", "en": "Press HOME for TRACKS and stop PLAY. Check that REC is off and white keys play sounds again." },
+          "action": { "ru": "На каждой доле нажимай белую 1. На второй и четвёртой добавляй к ней белую 4 для хлопка. В паузах сыграй белую 5 для хэта. Здесь используем упрощённый ровный рисунок.", "en": "Play white key 1 on each beat. Add white key 4 with it on beats two and four for a clap. Play white key 5 between beats for a hat. Use straight time for this simpler version." },
+          "check": { "ru": "При одновременном ударе KICK и CLAP должны прозвучать оба звука. Пока ты играешь, паттерн остаётся прежним.", "en": "When KICK and CLAP land together, listen for both sounds. Your pattern should stay unchanged as you practise." },
+          "notice": { "ru": "", "en": "" },
+          "exercise": {
+            "id": "sloop-drum-practice",
+            "kind": "drums",
+            "bpm": 100,
+            "title": { "ru": "Сыграй свой бит", "en": "Play the beat" },
+            "hint": { "ru": "На TRACKS выбери 5. Бочка на каждую долю, хлопок вместе с ней на два и четыре.", "en": "On TRACKS choose 5. Kick on every beat, clap together with kick on two and four." },
+            "steps": [
+              [1, 300, 0],
+              [128, 300, 0],
+              [65, 300, 0],
+              [128, 300, 0],
+              [1, 300, 0],
+              [128, 300, 0],
+              [65, 300, 0],
+              [128, 300, 0]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "bass",
+      "title": { "ru": "Дорожка 1 · Бас", "en": "Track 1 · Bass" },
+      "lessons": [
+        {
+          "id": "bass-patch",
+          "title": { "ru": "Как выбрать патч", "en": "Choose a patch" },
+          "setup": { "ru": "Останови PLAY и выбери дорожку 1 на TRACKS. Патч хранит настройки звука, а движок определяет, как он создаётся.", "en": "Stop PLAY and select track 1 on TRACKS. A patch stores sound settings. The engine determines how the sound is made." },
+          "action": { "ru": "Короткими нажатиями EDIT дойди до SOUNDS. Ручкой 1 CAT выбери BASS. Ручкой 2 PAGE найди плитку SUB BASS. Нажми соответствующую белую клавишу. С HOME вернись в TRACKS.", "en": "Tap EDIT until SOUNDS appears. Use knob 1 CAT to choose BASS. Use knob 2 PAGE to find the SUB BASS tile. Tap the white key in that position. Return to TRACKS with HOME." },
+          "check": { "ru": "На дорожке должен быть SUB BASS. Движок ANALOG даёт мягкий низ. Если динамик телефона его почти не передаёт, слушай выход синтезатора в наушниках.", "en": "Look for SUB BASS on the track. Its ANALOG engine produces a round low tone. If a phone speaker misses the low end, listen through headphones from the synth." },
+          "notice": { "ru": "Проверяется движок. Название патча сверь на панели. Вручную открытая страница SOUNDS меняет звук при нажатии белой клавиши.", "en": "The check verifies the engine. Read the patch name on the panel. White keys select sounds while the full SOUNDS page is open." },
+          "verify": {
+            "track": 0,
+            "eq": {
+              "engine": 0
+            }
+          }
+        },
+        {
+          "id": "bass-hand",
+          "title": { "ru": "Бас между ударами", "en": "Bass between kicks" },
+          "setup": { "ru": "На TRACKS удерживай OCT− и нажми OCT+, затем отпусти обе кнопки. Это сброс октавы клавиатуры. У SUB BASS уже есть сдвиг вниз.", "en": "On TRACKS hold OCT−, tap OCT+ and release both. This resets the keyboard octave. SUB BASS already transposes down." },
+          "action": { "ru": "Нажми PLAY. На каждом «и» между ударами бочки играй белую 3, а во второй половине такта — белую 2. Получится ля, ля, соль, соль. Перед практикой останови PLAY.", "en": "Start PLAY. On each “and” between the kicks play white key 3 for the first half of the bar and white key 2 for the second. This gives A, A, G, G. Stop PLAY before practice." },
+          "check": { "ru": "Короткий бас заполняет зазор после бочки. В учебном примере первая подсказка сразу показывает первую ноту баса.", "en": "The short bass note fills the gap after the kick. The practice starts directly on the first bass note." },
+          "notice": { "ru": "", "en": "" },
+          "exercise": {
+            "id": "sloop-bass-hand",
+            "kind": "melody",
+            "bpm": 100,
+            "title": { "ru": "Бас между ударами", "en": "Bass between kicks" },
+            "hint": { "ru": "Дважды ля, дважды соль. Соотнеси бас с хэтом, когда вернёшься к треку.", "en": "Two As then two Gs. Line these notes up with the hats when you return to the track." },
+            "steps": [
+              [16, 600, 0],
+              [16, 600, 0],
+              [4, 600, 0],
+              [4, 600, 0]
+            ]
+          }
+        },
+        {
+          "id": "bass-grid",
+          "title": { "ru": "Бас в секвенсоре", "en": "Program the bass" },
+          "setup": { "ru": "Транспорт остановлен. На дорожке 1 зажми SEQ и выставь ручками 2 и 4 значения 1/16 и 16. Отпусти кнопку.", "en": "Stop playback. On track 1 hold SEQ and set knobs 2 and 4 to 1/16 and 16. Release SEQ." },
+          "action": { "ru": "Коротко нажми SEQ до NOTES. Ручкой 1 STEP выбери 3 и нажми белую 3. Так же заполни шаг 7 белой 3, шаги 11 и 15 белой 2. После отпускания каждой ноты курсор переходит на шаг вперёд.", "en": "Tap SEQ to reach NOTES. Set knob 1 STEP to 3 and press white key 3. Enter white key 3 at step 7 and white key 2 at steps 11 and 15. The cursor advances each time you release a note." },
+          "check": { "ru": "Видны четыре ноты. Начни PLAY с TRACKS. Бочка и бас должны звучать по очереди. Останови воспроизведение.", "en": "Look for four notes. Start PLAY on TRACKS. Listen for the kick alternating with bass, then stop." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 0,
+            "eq": {
+              "notes": 4,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "",
+              "",
+              "3",
+              "",
+              "",
+              "",
+              "3",
+              "",
+              "",
+              "",
+              "2",
+              "",
+              "",
+              "",
+              "2",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "duration",
+          "title": { "ru": "Длина и сила ноты", "en": "Note length and velocity" },
+          "setup": { "ru": "На дорожке 1 вернись в NOTES. Ищи подписи STEP, NOTE, LEN, FORCE.", "en": "Return to NOTES on track 1. Look for STEP, NOTE, LEN and FORCE." },
+          "action": { "ru": "Ручкой 1 выбери шаг 3. Ручкой 3 сравни LEN 1 и 2. Оставь 1, чтобы бас оборвался до бочки. На 7 и 15 ручкой 4 снизь FORCE до SOFT. На 3 и 11 оставь NORM.", "en": "Select step 3 with knob 1. Compare LEN 1 and 2 using knob 3. Leave it at 1 so the bass ends before the kick. Set knob 4 FORCE to SOFT on 7 and 15. Leave 3 and 11 at NORM." },
+          "check": { "ru": "Каждый второй ответ баса тише. LEN меняет длительность выбранной ноты, а длина петли остаётся 16 шагов.", "en": "Every other bass response is quieter. LEN changes the selected note while the loop stays at 16 steps." },
+          "notice": { "ru": "Проверка сверяет сетку, минимальную и максимальную силу. LEN и силу конкретной ноты сверь по экрану NOTES.", "en": "The check reads the grid plus minimum and maximum velocity. Check LEN and the velocity of each note in NOTES." },
+          "verify": {
+            "track": 0,
+            "eq": {
+              "notes": 4,
+              "velocityMin": 70,
+              "velocityMax": 100,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "",
+              "",
+              "3",
+              "",
+              "",
+              "",
+              "3",
+              "",
+              "",
+              "",
+              "2",
+              "",
+              "",
+              "",
+              "2",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "mistakes",
+          "title": { "ru": "Как исправить ошибку", "en": "Correct a mistake" },
+          "setup": { "ru": "Пока игра остановлена, вернись на TRACKS. Отмену пробуй только на своих учебных данных.", "en": "Stop playback and return to TRACKS. Try undo only on your practice material." },
+          "action": { "ru": "На дорожке 1 в NOTES добавь белую 3 на свободный шаг 1. Вернись на TRACKS. Удерживай EDIT и нажми OCT−. Дождись UNDONE. Для сравнения верни правку с EDIT + OCT+ и ещё раз отмени её.", "en": "On track 1 in NOTES add white key 3 on empty step 1. Return to TRACKS. Hold EDIT and tap OCT−. Look for UNDONE. Restore the edit with EDIT + OCT+, then undo it again." },
+          "check": { "ru": "В басу снова четыре ноты. Неправильный шаг исправляй до следующего изменения, пока он последний в истории.", "en": "There should be four bass notes again. Fix an unwanted step before another edit becomes the latest one in the history." },
+          "notice": { "ru": "Долгое удержание REC около двух секунд стирает текущую партию. Для исправления одного шага не используй REC.", "en": "Holding REC for about two seconds clears the current part. Avoid REC when fixing a single step." },
+          "verify": {
+            "track": 0,
+            "eq": {
+              "notes": 4,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "",
+              "",
+              "3",
+              "",
+              "",
+              "",
+              "3",
+              "",
+              "",
+              "",
+              "2",
+              "",
+              "",
+              "",
+              "2",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "harmony",
+      "title": { "ru": "Дорожка 2 · Аккорды", "en": "Track 2 · Chords" },
+      "lessons": [
+        {
+          "id": "poly",
+          "title": { "ru": "Тембр для трезвучий", "en": "A sound for triads" },
+          "setup": { "ru": "На TRACKS выбери 2. В EDIT → SOUNDS найди категорию PAD и выбери PULSE PAD. Вернись на TRACKS.", "en": "Select 2 on TRACKS. Open EDIT → SOUNDS and choose PULSE PAD in PAD. Return to TRACKS." },
+          "action": { "ru": "Через EDIT найди VOICE и поставь ручкой 1 VCE POLY. На SEL выбери QNT OFF и CHORD OFF ручками 3 и 4. На второй странице SEL проверь TRANS 0. С HOME вернись на TRACKS.", "en": "Tap EDIT to VOICE and use knob 1 to set VCE to POLY. On SEL set QNT and CHORD to OFF with knobs 3 and 4. On the second SEL page check TRANS 0. Press HOME for TRACKS." },
+          "check": { "ru": "Удержи белые 3, 5 и 7. Слышны все три тона Am. У TRIO несколько генераторов внутри каждого голоса. Полифония разрешает играть несколько голосов.", "en": "Hold white keys 3, 5 and 7. Listen for all three pitches of Am. TRIO has several oscillators in each voice. Polyphony lets several voices sound at once." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 1,
+            "eq": {
+              "engine": 8
+            }
+          },
+          "exercise": {
+            "id": "sloop-poly",
+            "kind": "chords",
+            "bpm": 100,
+            "title": { "ru": "Тембр для трезвучий", "en": "A sound for triads" },
+            "hint": { "ru": "Am, G, Am. Не сдвигай руку, пока не отпустил прошлый аккорд.", "en": "Am, G, Am. Let go of the previous chord before moving your hand." },
+            "steps": [
+              [2192, 1200, 0],
+              [580, 1200, 0],
+              [2192, 1200, 0]
+            ]
+          }
+        },
+        {
+          "id": "harmony-grid",
+          "title": { "ru": "Два аккорда в одном такте", "en": "Two chords in one bar" },
+          "setup": { "ru": "Останови PLAY. На пустой дорожке 2 зажми SEQ. Ручками 2 и 4 сравни DIV 1/8 при 8 шагах и DIV 1/16 при 16 шагах. Оба варианта занимают один такт.", "en": "Stop PLAY. Hold SEQ on empty track 2. Use knobs 2 and 4 to compare DIV 1/8 with 8 steps and DIV 1/16 with 16 steps. Both span one bar." },
+          "action": { "ru": "Оставь DIV 1/16 и STEPS 16. Отпусти SEQ и открой NOTES. На шаге 1 нажми белые 3, 5 и 7 вместе. Полностью отпусти. Ручкой 1 выбери шаг 9 и сыграй 2, 4 и 6 вместе.", "en": "Leave DIV at 1/16 and STEPS at 16. Release SEQ and open NOTES. On step 1 play white keys 3, 5 and 7 together. Release fully. Select step 9 with knob 1 and play 2, 4 and 6 together." },
+          "check": { "ru": "На двух шагах записалось по три ноты. Вторая гармония приходит на третью долю, когда бас переходит с ля на соль.", "en": "You should have three notes on each of two steps. The second chord arrives on beat three when the bass moves from A to G." },
+          "notice": { "ru": "Для песни оставь на всех пяти дорожках DIV 1/16. В симуляции 3.4.4 при разных DIV часть дорожек пропустила смену паттерна в SONG.", "en": "Keep DIV at 1/16 on all five tracks for this song. In a 3.4.4 simulation with mixed divisions, some tracks missed a pattern change in SONG." },
+          "verify": {
+            "track": 1,
+            "eq": {
+              "notes": 6,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "357",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "246",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "sustain",
+          "title": { "ru": "Раскрой аккорды", "en": "Let the chords bloom" },
+          "setup": { "ru": "Дорожка 2, экран NOTES. На шаге с аккордом ручка STEP перебирает его ноты по одной.", "en": "Track 2, NOTES. On a chord step the STEP knob moves through individual notes." },
+          "action": { "ru": "Ручкой 1 выбери начало шага 1. Выбери каждую из трёх нот по индикатору 1/3, 2/3, 3/3 и задай каждой LEN 6 ручкой 3. Повтори для шага 9. Нажми PLAY.", "en": "Turn knob 1 to the start of step 1. Select each note using the 1/3, 2/3, 3/3 indicator and set each LEN to 6 with knob 3. Repeat at step 9. Start PLAY." },
+          "check": { "ru": "Три полоски каждого аккорда одинаковой длины. Перед сменой гармонии остаётся восьмая пауза. Хвост звука может продолжаться в паузе.", "en": "Each chord has three equally long bars. An eighth-note gap remains before the chord changes. The sound may still ring into the gap." },
+          "notice": { "ru": "Проверка сверяет ноты и позиции. Длительность каждой ноты проверь на экране NOTES.", "en": "The check compares notes and positions. Read the duration of each note on the NOTES screen." },
+          "verify": {
+            "track": 1,
+            "eq": {
+              "notes": 6,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "357",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "246",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "arp",
+      "title": { "ru": "Дорожка 3 · Арпеджио", "en": "Track 3 · Arpeggio" },
+      "lessons": [
+        {
+          "id": "digital",
+          "title": { "ru": "Стеклянный щипок", "en": "A glassy pluck" },
+          "setup": { "ru": "Останови PLAY. Перейди на TRACKS и выбери ALGORITHM 3. В EDIT → SOUNDS открой PLUCK и выбери FM PLUCK.", "en": "Stop PLAY. On TRACKS select 3 with ALGORITHM. Go to EDIT → SOUNDS, choose PLUCK and select FM PLUCK." },
+          "action": { "ru": "В EDIT найди страницу MOD с IDX и MDEC. Повторяй белую 10. Ручкой 1 сравни малый и большой IDX, затем оставь около 35. Ручкой 2 укороти MDEC, чтобы звон остался только в начале.", "en": "In EDIT find MOD with IDX and MDEC. Repeat white key 10. Compare low and high IDX using knob 1, then leave it near 35. Shorten MDEC with knob 2 until only the attack rings." },
+          "check": { "ru": "Для патча FM PLUCK на экране указан движок DIGITAL. Высота остаётся прежней, меняется количество металлических призвуков.", "en": "FM PLUCK uses the DIGITAL engine. The pitch stays the same as the metallic overtones change." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 2,
+            "eq": {
+              "engine": 2
+            }
+          }
+        },
+        {
+          "id": "arp-up",
+          "title": { "ru": "Арпеджиатор под пальцами", "en": "An arpeggiator under your fingers" },
+          "setup": { "ru": "Дорожка 3 пока пустая. Кнопку ARP нажми коротко, чтобы открыть страницу настроек.", "en": "Keep track 3 empty for now. Tap ARP to open its settings." },
+          "action": { "ru": "Ручками 1–4 задай MODE UP, RATE 1/8, OCT 1, GATE 50. На второй странице ARP оставь HOLD OFF. Нажми HOME. Удерживай вместе белые 10, 12 и 14.", "en": "Use knobs 1–4 for MODE UP, RATE 1/8, OCT 1 and GATE 50. Leave HOLD OFF on the second ARP page. Press HOME and hold white keys 10, 12 and 14 together." },
+          "check": { "ru": "Слышишь повторяющийся подъём ля, до, ми. Отпусти руку, чтобы остановить рисунок. Проверка считывает включение ARP.", "en": "Listen for A, C and E cycling upwards. Lift your hand to stop the figure. The check reads whether ARP is on." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 2,
+            "eq": {
+              "arp": 1
+            }
+          }
+        },
+        {
+          "id": "arp-hand",
+          "title": { "ru": "Тот же ход вручную", "en": "Play the pattern yourself" },
+          "setup": { "ru": "На странице ARP верни MODE OFF и вернись на TRACKS. Подсветка тренажёра требует выключенного арпеджиатора.", "en": "Set MODE back to OFF on ARP and return to TRACKS. Trainer lights require the arpeggiator to be off." },
+          "action": { "ru": "Сыграй 10, 12, 14, 12 по восьмым. На третью долю перенеси руку на одну белую влево и сыграй 9, 11, 13, 11.", "en": "Play 10, 12, 14, 12 in eighth notes. On beat three move one white key left and play 9, 11, 13, 11." },
+          "check": { "ru": "В каждом из двух аккордов верхняя нота появляется один раз. Она выделяется, если играть остальные чуть тише.", "en": "The top note occurs once in each chord. Let it stand out by keeping the others softer." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 2,
+            "eq": {
+              "arp": 0
+            }
+          },
+          "exercise": {
+            "id": "sloop-arp-hand",
+            "kind": "melody",
+            "bpm": 100,
+            "title": { "ru": "Тот же ход вручную", "en": "Play the pattern yourself" },
+            "hint": { "ru": "Белые 10, 12, 14, 12. Затем 9, 11, 13, 11.", "en": "White keys 10, 12, 14, 12. Then 9, 11, 13, 11." },
+            "steps": [
+              [65536, 300, 0],
+              [524288, 300, 0],
+              [8388608, 300, 0],
+              [524288, 300, 0],
+              [16384, 300, 0],
+              [262144, 300, 0],
+              [2097152, 300, 0],
+              [262144, 300, 0]
+            ]
+          }
+        },
+        {
+          "id": "arp-grid",
+          "title": { "ru": "Восьмые на сетке 1/16", "en": "Eighth notes on a 1/16 grid" },
+          "setup": { "ru": "На дорожке 3 удерживай SEQ и выставь DIV 1/16 и STEPS 16 ручками 2 и 4. Оставь ARP выключенным. Каждый второй шаг будет пустым.", "en": "On track 3 hold SEQ and set DIV 1/16 and STEPS 16 with knobs 2 and 4. Keep ARP off. Leave every other step empty." },
+          "action": { "ru": "В NOTES ручкой 1 выбирай нечётные шаги 1, 3, 5, 7 и играй на них белые 10, 12, 14, 12 по одной. На 9, 11, 13, 15 сыграй 9, 11, 13, 11. После каждой ноты проверяй STEP. Нажми HOME, затем PLAY.", "en": "In NOTES use knob 1 to select odd steps 1, 3, 5, 7 and enter white keys 10, 12, 14, 12 one at a time. On steps 9, 11, 13, 15 play keys 9, 11, 13, 11. Check STEP after each note. Press HOME, then PLAY." },
+          "check": { "ru": "На первой и третьей долях смена рисунка совпадает с аккордами. Восемь нот повторяются без твоей руки.", "en": "The figure follows the chords on beats one and three. Eight notes repeat hands-free." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 2,
+            "eq": {
+              "arp": 0,
+              "notes": 8,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "3",
+              "",
+              "5",
+              "",
+              "7",
+              "",
+              "5",
+              "",
+              "2",
+              "",
+              "4",
+              "",
+              "6",
+              "",
+              "4",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "voice",
+      "title": { "ru": "Дорожка 4 · Говорящие пузырьки", "en": "Track 4 · Talking bubbles" },
+      "lessons": [
+        {
+          "id": "talkbox",
+          "title": { "ru": "Найди голос", "en": "Find the voice" },
+          "setup": { "ru": "Останови PLAY. На TRACKS выбери 4. В EDIT → SOUNDS открой LEAD и выбери TALKBOX.", "en": "Stop PLAY. Select 4 on TRACKS. In EDIT → SOUNDS open LEAD and choose TALKBOX." },
+          "action": { "ru": "В EDIT найди страницу с VOWL, VOWL2, TALK и SHIFT. Выставь VOWL около 0, VOWL2 около 95 и TALK около 100 мс. SHIFT оставь 0. Удерживай белую 7.", "en": "In EDIT find VOWL, VOWL2, TALK and SHIFT. Set VOWL close to 0, VOWL2 near 95 and TALK near 100 ms. Leave SHIFT at 0. Hold white key 7." },
+          "check": { "ru": "Движок VOICE начинает с «а» и переходит к «о». Увеличь TALK, чтобы растянуть переход, затем верни около 100 мс.", "en": "The VOICE engine starts with “ah” and slides towards “oh”. Increase TALK to stretch the vowel change, then return it to about 100 ms." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 3,
+            "eq": {
+              "engine": 7
+            }
+          }
+        },
+        {
+          "id": "bubble-line",
+          "title": { "ru": "Мелодия с паузой", "en": "Leave space in the melody" },
+          "setup": { "ru": "Вернись на TRACKS. Дорожка 4, REC выключена. На инструменте слышны гласные, на телефоне отрабатывай движение пальцев.", "en": "Return to TRACKS. Track 4, REC off. Listen to the vowels on the synth and use the phone for fingering practice." },
+          "action": { "ru": "Белая 7 даёт ми. Сыграй её дважды с интервалом в долю. Затем сыграй белые 6 и 4. Получится ответ ре, си. Оставь свободное время между короткими нотами.", "en": "White key 7 is E. Play it twice a beat apart. Answer with white keys 6 and 4 for D and B. Leave a little air between the short notes." },
+          "check": { "ru": "Первые две ноты совпадают по высоте. Вторая половина мелодии опускается по звукам G.", "en": "The first two notes share the same pitch. The second half descends through notes of G major." },
+          "notice": { "ru": "", "en": "" },
+          "exercise": {
+            "id": "sloop-bubble-line",
+            "kind": "melody",
+            "bpm": 100,
+            "title": { "ru": "Мелодия с паузой", "en": "Leave space in the melody" },
+            "hint": { "ru": "Ми, ми, ре, си. Короткие атаки через равные промежутки.", "en": "E, E, D, B. Keep the attacks short and evenly spaced." },
+            "steps": [
+              [2048, 600, 0],
+              [2048, 600, 0],
+              [512, 600, 0],
+              [64, 600, 0]
+            ]
+          }
+        },
+        {
+          "id": "first-lock",
+          "title": { "ru": "Parameter Lock на одном шаге", "en": "Your first parameter lock" },
+          "setup": { "ru": "Пустая дорожка 4. Зажми SEQ, выставь DIV 1/16 и STEPS 16. Отпусти SEQ. На TRACKS сыграй белую 7 и отпусти.", "en": "Empty track 4. Hold SEQ and set DIV 1/16 and STEPS 16. Release SEQ. On TRACKS tap and release white key 7." },
+          "action": { "ru": "Теперь зажми SEQ, затем белую 2. Держи обе. На экране STEP 2 ручкой ALGORITHM найди LOCK VOWL. Ручкой PRESETS выставь около 25. Отпусти сначала белую 2, затем SEQ.", "en": "Now hold SEQ and then white key 2. Keep both down. On STEP 2 use ALGORITHM to find LOCK VOWL. Turn PRESETS to about 25. Release key 2 first, then SEQ." },
+          "check": { "ru": "На шаге 2 появилась нота с собственной начальной гласной. На PLAY слышно «э» с переходом к «о».", "en": "Step 2 now has a note with its own starting vowel. Press PLAY and listen for “eh” sliding to “oh”." },
+          "notice": { "ru": "В EDIT у VOWL шкала 0–127. Значение LOCK на экране выражено в процентах. Вне удержания шага PRESETS меняет весь патч. Проверка считает фиксации. Параметр и число сверь на экране.", "en": "VOWL uses 0–127 in EDIT. The LOCK display uses a percentage. Outside a held step, PRESETS changes the entire patch. The check counts locks. Confirm the parameter and value on the panel." },
+          "verify": {
+            "track": 3,
+            "eq": {
+              "notes": 1,
+              "steps": 16,
+              "div": 2
+            },
+            "min": {
+              "locks": 1
+            },
+            "grid": [
+              "",
+              "7",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "answer-lock",
+          "title": { "ru": "Вопрос и ответ", "en": "Call and response" },
+          "setup": { "ru": "Останови PLAY. На TRACKS перед каждой новой фиксацией сначала сыграй нужную ноту и отпусти её.", "en": "Stop PLAY. On TRACKS tap and release your chosen note before adding each new lock." },
+          "action": { "ru": "Сыграй белую 7. Удерживая SEQ и шаг 6, выбери LOCK VOWL около 50. Отпусти. Сыграй белую 6 и поставь шаг 10 с VOWL около 75. Сыграй белую 4 и поставь шаг 14 с VOWL около 100.", "en": "Tap white key 7. Hold SEQ and step 6 and set LOCK VOWL near 50. Release. Tap white key 6 and add step 10 with VOWL near 75. Tap white key 4 and add step 14 with VOWL near 100." },
+          "check": { "ru": "На PLAY услышишь четыре слога. У первых двух одна высота и разное начало. Пять дорожек теперь играют один такт.", "en": "Listen for four syllables on PLAY. The first two share a pitch but have different attacks. All five tracks now play a one-bar loop." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 3,
+            "eq": {
+              "notes": 4,
+              "steps": 16,
+              "div": 2
+            },
+            "min": {
+              "locks": 4
+            },
+            "grid": [
+              "",
+              "7",
+              "",
+              "",
+              "",
+              "7",
+              "",
+              "",
+              "",
+              "6",
+              "",
+              "",
+              "",
+              "4",
+              "",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "lock-reset",
+          "title": { "ru": "Как убрать фиксацию", "en": "Reset a locked step" },
+          "setup": { "ru": "Для опыта выбери последний шаг мелодии. На TRACKS сыграй ту же белую 4, которая стоит на шаге 14.", "en": "Use the last note of the melody for this test. On TRACKS tap the same white key 4 you put at step 14." },
+          "action": { "ru": "Зажми SEQ и белую 14, коротко нажми OCT− и отпусти кнопки. Прослушай вариант без фиксации. Верни изменение через EDIT + OCT−.", "en": "Hold SEQ and white key 14, tap OCT− and release. Listen to the version without the lock. Restore the edit with EDIT + OCT−." },
+          "check": { "ru": "Проверь последнюю гласную. Если требуется, снова поставь VOWL около 100 на шаг 14.", "en": "Check the final vowel. If needed, set VOWL near 100 on step 14 again." },
+          "notice": { "ru": "OCT− на удерживаемом шаге сбрасывает все его фиксации, условие, повторы и сдвиг. Простое касание занятого шага с той же нотой удалит ноту. После восстановления проверь на слух последнюю гласную.", "en": "OCT− on a held step clears all its locks, condition, ratchet and timing offset. A plain tap on an occupied step with the same note toggles that note off. After restoring, listen to the last vowel." },
+          "verify": {
+            "track": 3,
+            "eq": {
+              "notes": 4,
+              "steps": 16,
+              "div": 2
+            },
+            "min": {
+              "locks": 4
+            },
+            "grid": [
+              "",
+              "7",
+              "",
+              "",
+              "",
+              "7",
+              "",
+              "",
+              "",
+              "6",
+              "",
+              "",
+              "",
+              "4",
+              "",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mix",
+      "title": { "ru": "Сведение и пространство", "en": "Mix and space" },
+      "lessons": [
+        {
+          "id": "focus",
+          "title": { "ru": "Послушай каждый слой", "en": "Hear each layer" },
+          "setup": { "ru": "Нажми PLAY на TRACKS. Удерживай GLO до появления MIX. Не отпускай GLO, пока пользуешься белыми клавишами.", "en": "Press PLAY on TRACKS. Hold GLO for MIX. Keep GLO held while using the white keys." },
+          "action": { "ru": "Белые 1–5 выключают соответствующую дорожку. Убери и верни бас белой 1. Клавиши 6–10 включают SOLO. Белой 10 оставь ударные, затем нажми её ещё раз для возврата всех партий.", "en": "White keys 1–5 mute their tracks. Remove and restore the bass with 1. Keys 6–10 toggle SOLO. Use 10 to hear only drums, then tap it again to bring the rest back." },
+          "check": { "ru": "Вместе слышны бас, аккорды, арпеджио, голос и ударные. Проверка считает дорожки с нотами. MUTE и SOLO дополнительно проверь на панели.", "en": "Listen for bass, chords, arpeggio, voice and drums together. The check counts tracks with notes. Confirm MUTE and SOLO separately on the panel." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "tracks": 5,
+              "playing": 1
+            }
+          }
+        },
+        {
+          "id": "levels",
+          "title": { "ru": "Место для бочки", "en": "Make room for the kick" },
+          "setup": { "ru": "Оставь весь микс включённым. Для настройки можно держать GLO, менять дорожку ручкой ALGORITHM и крутить ручку 1 LVL.", "en": "Keep the whole mix playing. Hold GLO, select tracks with ALGORITHM and adjust knob 1 LVL." },
+          "action": { "ru": "Для начала поставь ударные 45, бас 38, аккорды 28, арпеджио 25 и голос 32. Сдвинь панораму арпеджио немного вправо ручкой 2 PAN. Бас и бочку оставь в центре.", "en": "Start with drums 45, bass 38, chords 28, arpeggio 25 and voice 32. Turn knob 2 PAN slightly right on the arpeggio. Keep the bass and kick centred." },
+          "check": { "ru": "На малой громкости слышны и бас, и бочка. Подстрой баланс по наушникам. Сравни уровни голоса и ударных.", "en": "Listen for bass and kick at low volume. Adjust the balance for your headphones. Compare the voice and drum levels." },
+          "notice": { "ru": "Проверяется, что дорожка 4 включена и её уровень от 25 до 40. Итоговый баланс оцени на слух.", "en": "The check looks for an unmuted track 4 with level from 25 to 40. Judge the overall balance by ear." },
+          "verify": {
+            "track": 3,
+            "eq": {
+              "mute": 0
+            },
+            "min": {
+              "level": 25
+            },
+            "max": {
+              "level": 40
+            }
+          }
+        },
+        {
+          "id": "delay",
+          "title": { "ru": "Delay с точкой", "en": "Dotted delay" },
+          "setup": { "ru": "На дорожке 4 коротко нажимай FX до полей DST, CHO, DLY, REV. Для сравнения сначала поставь ручку 3 DLY на 0.", "en": "On track 4 tap FX until you see DST, CHO, DLY, REV. Start by turning knob 3 DLY to 0 for comparison." },
+          "action": { "ru": "Верни DLY на 30. Короткими нажатиями FX найди страницу DLY с TIME и FDBK. Ручкой 1 выбери «1/8.» с точкой в конце. Ручкой 2 задай FDBK около 25, ручкой 4 MIX около 45.", "en": "Bring DLY up to 30. Tap FX until DLY shows TIME and FDBK. Use knob 1 to choose the dotted eighth shown as “1/8.” with a trailing dot. Set knob 2 FDBK near 25 and knob 4 MIX near 45." },
+          "check": { "ru": "У голоса появляется ответ через три шестнадцатых, около 450 мс. DLY на первой странице задаёт посыл этой дорожки. TIME и FDBK общие для проекта.", "en": "Listen for a reply three sixteenths later, about 450 ms. The first DLY control sets this track’s send. TIME and FDBK are shared across the project." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 3,
+            "eq": {
+              "delay": 30
+            }
+          }
+        },
+        {
+          "id": "reverb",
+          "title": { "ru": "Реверберация на аккордах", "en": "Reverb on chords" },
+          "setup": { "ru": "Выбери дорожку 2. На первой странице FX ручка 4 REV управляет посылом в общий ревербератор.", "en": "Choose track 2. On the first FX page knob 4 REV sends the track to the shared reverb." },
+          "action": { "ru": "Сравни REV 0 и 40. Оставь 35. Нажимай FX до REV/CHO. Установи ручкой 1 SIZE около 70 и ручкой 2 DAMP около 55. На дорожке 1 оставь REV 0.", "en": "Compare REV 0 with 40. Settle on 35. Tap FX to REV/CHO. Set knob 1 SIZE near 70 and knob 2 DAMP near 55. Leave REV at 0 on track 1." },
+          "check": { "ru": "У аккордов слышен хвост в паузе. Приглуши его, если он перекрывает следующую гармонию. Бас остаётся отчётливым.", "en": "Listen to the chord tail in the gap. Reduce it if it masks the next chord. The bass should stay distinct." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 1,
+            "min": {
+              "reverb": 25
+            },
+            "max": {
+              "reverb": 40
+            }
+          }
+        },
+        {
+          "id": "throw",
+          "title": { "ru": "Эхо только на последнем слоге", "en": "Echo the last syllable" },
+          "setup": { "ru": "Останови PLAY. На TRACKS выбери дорожку 4 и коротко сыграй белую 4. Это нота на шаге 14.", "en": "Stop PLAY. Select track 4 on TRACKS and tap white key 4. It matches the note on step 14." },
+          "action": { "ru": "Зажми SEQ и белую 14. Ручкой ALGORITHM выбери LOCK DLY и доведи PRESETS примерно до 55. Отпусти шаг, затем SEQ. Запусти PLAY.", "en": "Hold SEQ and white key 14. Choose LOCK DLY with ALGORITHM and turn PRESETS to about 55. Release the key, then SEQ. Press PLAY." },
+          "check": { "ru": "Последнее слово отзывается громче. У шага 14 теперь две фиксации, VOWL и DLY. Базовый посыл дорожки остаётся 30.", "en": "The final syllable echoes more strongly. Step 14 now has two locks, VOWL and DLY. The underlying track send stays at 30." },
+          "notice": { "ru": "Проверка считывает базовый посыл и количество фиксаций. Шаг и величину LOCK DLY сверь вручную.", "en": "The check reads the base send and lock count. Confirm the step and LOCK DLY value yourself." },
+          "verify": {
+            "track": 3,
+            "eq": {
+              "delay": 30,
+              "steps": 16,
+              "div": 2
+            },
+            "min": {
+              "locks": 5
+            },
+            "grid": [
+              "",
+              "7",
+              "",
+              "",
+              "",
+              "7",
+              "",
+              "",
+              "",
+              "6",
+              "",
+              "",
+              "",
+              "4",
+              "",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "master",
+          "title": { "ru": "Движение всего микса", "en": "Move the whole mix" },
+          "setup": { "ru": "На TRACKS слушай полный такт. Открой GLO → MASTER. Ручка 2 управляет DUCK, ручка 3 — FILT.", "en": "Listen to a full bar on TRACKS. Open GLO → MASTER. Knob 2 controls DUCK and knob 3 controls FILT." },
+          "action": { "ru": "Сравни DUCK 0 и 25. Оставь около 15, если бас мягче уступает место бочке. За один такт чуть поверни FILT влево. Верни точно в центр на следующую первую долю.", "en": "Compare DUCK 0 and 25. Leave it near 15 if the bass makes room for the kick. Turn FILT slightly left over a bar. Return it exactly to centre on the next downbeat." },
+          "check": { "ru": "Верх возвращается сразу у нескольких дорожек. Ручной проход фильтра слышен в аудиозаписи. Само движение не записывается в SONG.", "en": "High frequencies return across the mix together. An audio recording captures your filter sweep. SONG does not record the knob movement." },
+          "notice": { "ru": "", "en": "" }
+        }
+      ]
+    },
+    {
+      "id": "patterns",
+      "title": { "ru": "Паттерны и запись", "en": "Patterns and recording" },
+      "lessons": [
+        {
+          "id": "commit",
+          "title": { "ru": "Закрепи первый паттерн", "en": "Save the first pattern" },
+          "setup": { "ru": "Останови PLAY. В учебном проекте должен звучать собранный такт из пяти дорожек. Пока не переключай паттерн.", "en": "Stop PLAY. Your practice project should have all five tracks in a one-bar loop. Stay on the current pattern." },
+          "action": { "ru": "С TRACKS нажми SAVE один раз. На SONG 2/3 найди ALL. Если видишь THIS TRACK, нажми белую 15. Снова нажми SAVE до PROJECT 3/3. Поверни ручку 1 SAVE вправо и дождись SAVED.", "en": "From TRACKS tap SAVE once. Look for ALL on SONG 2/3. If it says THIS TRACK, tap white key 15. Tap SAVE again for PROJECT 3/3. Turn knob 1 SAVE right and wait for SAVED." },
+          "check": { "ru": "Сейчас зафиксированы играющие паттерны и их звуки. При SAVED WHEN YOU STOP останови транспорт и дождись подтверждения.", "en": "This saves the active patterns and their sounds. If SAVED WHEN YOU STOP appears, stop playback and wait for confirmation." },
+          "notice": { "ru": "Автосохранение помнит текущую работу. При выборе другого паттерна несохранённая версия прежнего может исчезнуть. Дождись именно SAVED.", "en": "Autosave remembers the working state. Switching patterns can discard unsaved pattern edits. Wait for SAVED." }
+        },
+        {
+          "id": "copy",
+          "title": { "ru": "Копия P1 в пустой P2", "en": "Copy P1 into an empty P2" },
+          "setup": { "ru": "Работай в новом учебном проекте с сохранённым P1 и свободным P2. В режиме ALL копируются партии всех пяти дорожек.", "en": "Use your new practice project with P1 saved and P2 empty. In ALL mode this copies all five parts." },
+          "action": { "ru": "На TRACKS удерживай SAVE. Нажми и держи белую 2 чуть дольше полутора секунд. Отпусти клавишу, затем SAVE. Дождись SAVED. Активным остаётся P1.", "en": "On TRACKS hold SAVE. Hold white key 2 for just over 1.5 seconds. Release the key, then SAVE. Wait for SAVED. The active pattern is still P1." },
+          "check": { "ru": "После сохранения коротко нажми белую 2 с удержанием SAVE. На остановленном транспорте откроется P2. Запусти PLAY и сравни с P1.", "en": "Once saved, hold SAVE and briefly tap white key 2. When stopped, this opens P2 immediately. Start PLAY and compare it to P1." },
+          "notice": { "ru": "Если видишь AGAIN: SAVE INTO 2, место занято. Отпусти кнопки и подожди больше трёх секунд. Не подтверждай поверх нужной музыки.", "en": "AGAIN: SAVE INTO 2 means the destination is occupied. Release the buttons and wait more than three seconds. Do not confirm over music you want to keep." },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "pattern": 2,
+              "notes": 12,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              "",
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "variation",
+          "title": { "ru": "Вариант с двумя щелчками", "en": "Add a two-click variation" },
+          "setup": { "ru": "На остановленном P2 выбери дорожку 5. Открой коротким SEQ сетку DRUMS.", "en": "Stop on P2 and select track 5. Tap SEQ to open the DRUMS grid." },
+          "action": { "ru": "Ручкой 1 выбери звук RIM. Добавь белые 8 и 16. Вернись на TRACKS и послушай два такта через PLAY. Останови. На PROJECT 3/3 ручкой 1 сохрани P2 и дождись SAVED.", "en": "Select RIM with knob 1. Add white keys 8 and 16. Return to TRACKS and listen for two bars with PLAY. Stop. Use knob 1 on PROJECT 3/3 to save P2 and wait for SAVED." },
+          "check": { "ru": "Появились два коротких щелчка перед третьей долей и перед началом следующего такта. На P2 теперь 14 ударов.", "en": "Two clicks lead into beat three and the next downbeat. P2 now has 14 drum hits." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "pattern": 2,
+              "notes": 14,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              "8",
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              "8"
+            ]
+          }
+        },
+        {
+          "id": "switch",
+          "title": { "ru": "Смена на границе такта", "en": "Switch on a bar line" },
+          "setup": { "ru": "Проверь, что P1 и P2 сохранены. С TRACKS через SAVE открой SONG 2/3. Режимы должны быть LOOP и ALL.", "en": "Make sure P1 and P2 are saved. From TRACKS tap SAVE to get to SONG 2/3. Check LOOP and ALL." },
+          "action": { "ru": "В LOOP выбери белую 1 коротким нажатием. Нажми PLAY. На второй доле коротко нажми белую 2. Во время следующего такта вернись на 1 таким же способом.", "en": "In LOOP tap white key 1 briefly. Press PLAY. On beat two tap white key 2. During the next bar request 1 again the same way." },
+          "check": { "ru": "На переход к P2 указывает появление RIM. Два щелчка исчезают после возврата. В остановленном состоянии паттерн меняется сразу.", "en": "Listen for RIM appearing at the switch to P2. The clicks disappear on the return. With playback stopped the change is immediate." },
+          "notice": { "ru": "Простое нажатие запускает сохранённый вариант. Удержание сохраняет в выбранное место. Белые 1–8 выбирают паттерны внутри одного проекта.", "en": "Tap to recall a stored pattern. Hold to save into a slot. White keys 1–8 select patterns within a project." },
+          "verify": {
+            "track": 4,
+            "eq": {
+              "pattern": 1,
+              "notes": 12,
+              "steps": 16,
+              "div": 2
+            },
+            "grid": [
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              "",
+              "1",
+              "",
+              "5",
+              "5",
+              "14",
+              "",
+              "5",
+              ""
+            ]
+          }
+        },
+        {
+          "id": "chain",
+          "title": { "ru": "Цепочка для репетиции", "en": "Rehearse a chain" },
+          "setup": { "ru": "Вернись на TRACKS. Оба паттерна уже сохранены, длина каждого равна одному такту.", "en": "Return to TRACKS. Both patterns are saved and each lasts one bar." },
+          "action": { "ru": "Удерживая SAVE один раз, по очереди коротко нажми 1, 1, 2, 2. Отпусти SAVE. Если транспорт стоит, нажми PLAY. Прослушай четыре такта.", "en": "Keep SAVE held and tap 1, 1, 2, 2 in sequence. Release SAVE. If stopped, press PLAY. Listen to four bars." },
+          "check": { "ru": "Услышь два спокойных такта, затем два со щелчками. Для выхода останови PLAY. Снова зажми SAVE и нажми только белую 1.", "en": "Listen for two plain bars followed by two with clicks. To exit, stop PLAY. Hold SAVE again and tap only white key 1." },
+          "notice": { "ru": "Цепочка нужна для репетиции. Чтобы задать число тактов и сохранить порядок, используй SONG в следующей главе.", "en": "Use a chain to rehearse. To set exact bar counts and save the sequence, use SONG in the next chapter." }
+        },
+        {
+          "id": "record-ready",
+          "title": { "ru": "Живая запись с привязкой", "en": "Record with quantisation" },
+          "setup": { "ru": "Этот дубль необязателен. Используй только отдельную учебную копию или свободный P3. При желании сделай копию P1 в P3 так же, как в P2, и переключись на неё.", "en": "This take is optional. Use a separate practice copy or a free P3. You can copy P1 to P3 as you did with P2, then switch to it." },
+          "action": { "ru": "Останови PLAY. На TRACKS выбери 5. Коротко нажми REC. На REC READY ручкой 4 поставь QUANT ON. Нажми PLAY, дождись отсчёта, если он включён, и сыграй белую 8 на четвёртую долю. Коротко нажми REC, затем останови PLAY.", "en": "Stop PLAY. On TRACKS select 5 and tap REC. In REC READY turn knob 4 to QUANT ON. Press PLAY, wait for the count-in if enabled and play white key 8 on beat four. Tap REC, then stop PLAY." },
+          "check": { "ru": "В DRUMS выбери RIM и проверь позицию около шага 13. Если решил оставить дубль, явно сохрани P3. Перед следующим уроком вернись к сохранённому P1.", "en": "In DRUMS choose RIM and inspect the hit near step 13. If keeping the take, explicitly save P3. Return to the saved P1 before the next lesson." },
+          "notice": { "ru": "Повторный проход добавляет события. Долгое REC стирает текущую партию. Не удерживай REC. С QUANT OFF запись сохраняет отклонения от сетки.", "en": "Another pass overdubs events. Holding REC clears the current part. Keep taps short. With QUANT OFF a take retains timing deviations." }
+        }
+      ]
+    },
+    {
+      "id": "song",
+      "title": { "ru": "Аранжировка из восьми тактов", "en": "An eight-bar arrangement" },
+      "lessons": [
+        {
+          "id": "song-lines",
+          "title": { "ru": "Строки SONG", "en": "SONG rows" },
+          "setup": { "ru": "Вернись на P1. Убери MUTE и SOLO. В учебном проекте ещё нет нужной песни. Если в SONG уже есть ценная работа, оставь её без изменений.", "en": "Return to P1. Clear MUTE and SOLO. The practice project has no arrangement yet. If SONG already contains work you care about, leave it unchanged." },
+          "action": { "ru": "С TRACKS нажми SAVE один раз до SONG 2/3. Выбери LOOP и ALL. Ручкой 4 LINES добавь три строки. Ручка 1 LINE выбирает строку, 2 PAT задаёт номер паттерна, 3 BARS задаёт число тактов.", "en": "From TRACKS tap SAVE once for SONG 2/3. Choose LOOP and ALL. Set knob 4 LINES to three rows. Knob 1 LINE selects a row, 2 PAT assigns a pattern and 3 BARS sets its length." },
+          "check": { "ru": "На экране три строки. У каждой новой строки сначала четыре такта. Ручка LINES при уменьшении удаляет строки с конца.", "en": "Check for three rows. New rows start at four bars each. Reducing LINES removes rows from the end." },
+          "notice": { "ru": "Не нажимай белую 14. Она включает SONG REC и сразу очищает прежнюю аранжировку.", "en": "Avoid white key 14. It starts SONG REC and immediately clears the previous arrangement." },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "songLines": 3,
+              "songRec": 0
+            }
+          }
+        },
+        {
+          "id": "arrange",
+          "title": { "ru": "Две части и возврат", "en": "Two sections and a return" },
+          "setup": { "ru": "Транспорт остановлен. На SONG 2/3 проверь ALL. Если горит THIS TRACK, нажми белую 15.", "en": "Stop playback. Check ALL on SONG 2/3. If you see THIS TRACK, tap white key 15." },
+          "action": { "ru": "Ручкой 1 выбери LINE 1. Поставь PAT P1 и BARS 2. Затем LINE 2, PAT P2, BARS 4. Заверши LINE 3, PAT P1, BARS 2. Верни LINE на 1.", "en": "Select LINE 1 with knob 1. Set PAT P1 and BARS 2. Then LINE 2, PAT P2, BARS 4. Finish with LINE 3, PAT P1, BARS 2. Return LINE to 1." },
+          "check": { "ru": "Сумма 2 + 4 + 2 даёт восемь тактов. На 100 BPM один проход занимает около 19,2 секунды. Сверь PAT в каждой строке.", "en": "The sum 2 + 4 + 2 gives eight bars. At 100 BPM a pass lasts about 19.2 seconds. Check PAT on every row." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "songLines": 3,
+              "songBars": 8,
+              "bpm": 100
+            }
+          }
+        },
+        {
+          "id": "song-play",
+          "title": { "ru": "Прослушай всю песню", "en": "Play the whole song" },
+          "setup": { "ru": "На SONG 2/3 оставь LINE 1. Если сверху написано LOOP, нажми белую 13, чтобы включить SONG.", "en": "Keep LINE 1 selected on SONG 2/3. If the header shows LOOP, tap white key 13 to switch on SONG." },
+          "action": { "ru": "Нажми PLAY. Первые два такта — P1. В тактах 3–6 прислушайся к RIM на P2. В тактах 7–8 снова звучит P1. Остановись после возврата в начало.", "en": "Press PLAY. The first two bars use P1. Listen for RIM in bars 3–6 on P2. Bars 7–8 return to P1. Stop after the repeat begins." },
+          "check": { "ru": "Должно прозвучать восемь щелчков RIM за весь проход. Если старт пропустил вступление, переключись в LOOP, верни LINE 1 и включи SONG ещё раз.", "en": "Expect eight RIM clicks in one pass. If the intro was skipped, switch to LOOP, select LINE 1 and re-enable SONG." },
+          "notice": { "ru": "", "en": "" },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "songBars": 8,
+              "songPlay": 1,
+              "songRec": 0
+            }
+          }
+        },
+        {
+          "id": "song-save",
+          "title": { "ru": "Сохрани и проверь загрузку", "en": "Save and check recall" },
+          "setup": { "ru": "На этом этапе ты решил сохранить учебную аранжировку. Останови PLAY. На TRACKS нажми SAVE дважды.", "en": "Use this step when you want to save the practice arrangement. Stop PLAY. On TRACKS tap SAVE twice." },
+          "action": { "ru": "На PROJECT 3/3 поверни ручку 1 SAVE вправо. Дождись SAVED. Чтобы сверить только что сохранённое, без других правок поверни ручку 3 LOAD вправо. При предупреждении о потере изменений остановись.", "en": "On PROJECT 3/3 turn knob 1 SAVE right. Wait for SAVED. To verify the new save, make no further edits and turn knob 3 LOAD right. Stop if a warning says changes would be lost." },
+          "check": { "ru": "На SONG 2/3 снова видны три строки и восемь тактов. Сделай отдельную копию в библиотеке телефона, например «Пузырьки 100».", "en": "SONG 2/3 should again show three rows and eight bars. Store a separate phone library copy, for example “Bubbles 100”." },
+          "notice": { "ru": "LOAD перечитывает единственный сохранённый проект FM‑1. При AGAIN: CHANGES LOST не подтверждай и подожди больше трёх секунд.", "en": "LOAD reopens the single saved FM‑1 project. At AGAIN: CHANGES LOST do not confirm. Wait more than three seconds." },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "songBars": 8,
+              "songLines": 3
+            }
+          }
+        },
+        {
+          "id": "song-rec",
+          "title": { "ru": "Аранжировка исполнением", "en": "Perform an arrangement" },
+          "setup": { "ru": "Дополнительный опыт только на отдельной копии с ненужной песней. Для уже готовой аранжировки пропусти запись и рассмотри кнопки.", "en": "Optional experiment on a separate copy with a disposable song. For a finished arrangement skip the recording and just review the controls." },
+          "action": { "ru": "На SONG 2/3 в LOOP белая 14 включает SONG REC. В учебной копии нажми её, запусти PLAY, вызывай P1 и P2 короткими нажатиями 1 и 2. Для завершения ещё раз нажми 14, пока музыка играет. Затем останови PLAY.", "en": "On SONG 2/3 in LOOP, white key 14 starts SONG REC. In the disposable copy tap it, start PLAY and request P1 and P2 with short taps on 1 and 2. Tap 14 again while the music plays to close the take. Then stop PLAY." },
+          "check": { "ru": "SONG KEPT означает, что порядок сохранён в песне. Открой строки и сравни их с исполнением. Файл звука появится только через рекордер.", "en": "SONG KEPT means the order is in the song. Inspect the rows and compare them to what you played. An audio file requires the recorder." },
+          "notice": { "ru": "Включение SONG REC сразу удаляет прежние строки SONG. Пропусти этот опыт на основном проекте.", "en": "Enabling SONG REC immediately removes existing SONG rows. Skip this experiment on your main project." }
+        }
+      ]
+    },
+    {
+      "id": "live",
+      "title": { "ru": "LIVE · Проекты на телефоне", "en": "LIVE · Projects on the phone" },
+      "lessons": [
+        {
+          "id": "connect",
+          "title": { "ru": "Один сеанс LIVE", "en": "One LIVE session" },
+          "setup": { "ru": "Нужна прошивка BT Core 1C. Если уже видишь READY / CONNECTED 1C, переходи к проверке. Иначе останови PLAY и запись, сохрани нужные правки и дождись окончания операций. Выключи FM‑1. Убери MASTER на ноль, отключи USB, наушники и колонки.", "en": "Use BT Core 1C. If READY / CONNECTED 1C is already on screen, skip to the check. Otherwise stop playback and recording, save any edits you want to keep and wait for operations to finish. Switch off the FM‑1. Set MASTER to zero and disconnect USB, headphones and speakers." },
+          "action": { "ru": "Включи FM‑1 с зажатыми OCT+ и SAVE. Отпусти обе при RELEASE OCT+ SAVE. На CONNECT PHONE выбери «Подключить FM-1» в приложении и подтверди PIN с экрана. При OK / HOLD HOME зажми HOME и отпусти при RELEASE FOR AUDIO.", "en": "Power on while holding OCT+ and SAVE. Release both at RELEASE OCT+ SAVE. At CONNECT PHONE tap “Подключить FM-1” (connect) in the app and confirm the displayed PIN. At OK / HOLD HOME hold HOME until RELEASE FOR AUDIO, then release it." },
+          "check": { "ru": "Дождись READY / CONNECTED 1C. Коротко нажми HOME для возврата на TRACKS. Связь сохранится. После разрыва понадобится новый PIN.", "en": "Wait for READY / CONNECTED 1C. Tap HOME to return to TRACKS and stay connected. After a disconnect you will need a new PIN." },
+          "notice": { "ru": "При шуме или сбросе сразу выключи FM‑1 и не повторяй запуск. После обычного включения ручка LIVE на PROJECT 3/3 не запускает Bluetooth. В test.2 режим PHONE служит только для обмена проектами.", "en": "If you hear unexpected noise or the unit resets, switch it off immediately and do not retry. The LIVE knob on PROJECT 3/3 cannot start Bluetooth after a normal boot. PHONE in test.2 only transfers projects." }
+        },
+        {
+          "id": "check-panel",
+          "title": { "ru": "Что проверяет телефон", "en": "What the phone can check" },
+          "setup": { "ru": "Оставайся в одном сеансе LIVE. Заверши передачу файлов, выйди из просмотра списка. На FM‑1 перейди в TRACKS.", "en": "Stay connected in LIVE. Finish file transfers and exit browsing. Return to TRACKS on your FM‑1." },
+          "action": { "ru": "Останови PLAY и выбери дорожку 2 ручкой ALGORITHM. Нажми проверку в уроке. Если она доступна, повтори на дорожке 3 и посмотри, как изменится результат. В конце вернись на 2.", "en": "Stop PLAY and use ALGORITHM to select track 2. Run the lesson check. If available, repeat on track 3 and observe the change. Finish on 2." },
+          "check": { "ru": "Проверка читает состояние без записи проекта. Для клавиш нужны TRACKS, ARP и HOLD OFF, SEL QNT и CHORD OFF. Подсказка показывает физическую позицию, оценка не слушает звук.", "en": "The check reads state without writing a project. For key practice use TRACKS with ARP and HOLD off, SEL QNT and CHORD off. Hints show physical positions. Scoring does not listen to the audio." },
+          "notice": { "ru": "Нужна прошивка с поддержкой проверки уроков. В автономном режиме сверяй показания вручную.", "en": "The firmware must support lesson checks. Offline, compare readings manually." },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "track": 2,
+              "playing": 0,
+              "recording": 0
+            }
+          }
+        },
+        {
+          "id": "library",
+          "title": { "ru": "Подготовь список проектов", "en": "Prepare a set list" },
+          "setup": { "ru": "Заверши практику. Сохрани нужные правки и дождись конца записи. На TRACKS удерживай HOME, нажми белую 7 и отпусти обе. На LIVE нажми в приложении «Сохранить на телефон» и дай копии отдельное имя.", "en": "Finish practice. Save any edits you want to keep and wait until writing ends. On TRACKS hold HOME, tap white key 7 and release both. On LIVE tap “Сохранить на телефон” (save to phone) in the app and give the copy a distinct name." },
+          "action": { "ru": "Выбери папку или отфильтруй список. Включи «Сет» и проверь галочку для временной загрузки в память. Нажми «Листать на FM-1». Листай названия ручкой SELECT или OCT− и OCT+.", "en": "Choose a folder or filter the list. Enable “Сет” (Set) and check the tick for temporary loading into RAM. Choose “Листать на FM-1” (browse on FM‑1). Scroll names with SELECT or OCT− and OCT+." },
+          "check": { "ru": "Виден номер проекта в списке. Обычная прокрутка не загружает проект. Внутри каждого файла по восемь мест паттернов на дорожку.", "en": "Look for the project number within the list. Scrolling alone does not load a file. Each project has eight pattern slots per track." },
+          "notice": { "ru": "Для репетиции оставь «В одно касание» выключенным. На экране LIVE кнопка GLO запускает и останавливает музыку. PLAY запрашивает выбранный проект.", "en": "Leave “В одно касание” (one tap) off for rehearsal. On the LIVE screen GLO starts and stops music. PLAY requests the selected project." }
+        },
+        {
+          "id": "live-swap",
+          "title": { "ru": "Подготовь смену заранее", "en": "Prepare a project change" },
+          "setup": { "ru": "Используй учебные копии до 8 704 байт. Выбери LOOP. Проверь «✓ Сет» на телефоне и открой «Листать на FM-1», если список закрыт. На экране LIVE кнопка GLO запускает и останавливает музыку.", "en": "Use practice copies up to 8,704 bytes in LOOP. Check “✓ Сет” (Set) on the phone and tap “Листать на FM-1” if the list is closed. GLO starts and stops playback on LIVE." },
+          "action": { "ru": "Выбери следующий файл и нажми PLAY на FM‑1 за несколько тактов до перехода. Дождись автокопии и передачи. Проверь SET RAM и сверь восемь знаков кода на обоих экранах. Нажми SAVE для подтверждения или REC для отмены. При CHECK CRC нажми REC и перепроверь «Сет».", "en": "Choose a file and press PLAY on FM‑1 several bars early. Wait for backup and transfer. Look for SET RAM and match the eight characters on both screens. Press SAVE to confirm or REC to cancel. If CHECK CRC appears, cancel with REC and check Set again." },
+          "check": { "ru": "При воспроизведении NEXT BAR означает ближайшую границу такта после подтверждения. После OPENING дождись LOADED или возврата в список. При остановке смена происходит сразу.", "en": "During playback NEXT BAR targets the first bar line after confirmation. After OPENING wait for LOADED or the list to return. A stopped transport changes immediately." },
+          "notice": { "ru": "Для выбора с телефона закрой список, проверь «✓ Сет» и включи «В одно касание». Нажми ▶ справа у трека. Вне «Сета» эта кнопка может заменить сохранённый проект без SAVE. При OPENING дождись окончания смены. Возможна короткая пауза.", "en": "To switch from the phone, close the list, check “✓ Сет” (Set) and enable “В одно касание” (one tap). Tap ▶ to the right of a track. Outside Set this can overwrite the saved project without SAVE. Wait for OPENING to finish. A short pause is possible." }
+        },
+        {
+          "id": "live-recover",
+          "title": { "ru": "Если смена не удалась", "en": "If a change fails" },
+          "setup": { "ru": "Прочти сообщение на инструменте и статус телефона. Не начинай вторую передачу до завершения первой.", "en": "Read both the FM‑1 message and the phone status. Wait for the first transfer to finish before requesting another." },
+          "action": { "ru": "SAVE FIRST требует сохранить нужные правки. STOP FIRST означает, что резервное место нужно подготовить при остановке. Останови транспорт через GLO в LIVE и подожди. При разрыве подключись заново и проверь, какой проект активен.", "en": "SAVE FIRST asks you to save edits you want to keep. STOP FIRST means spare storage needs preparation while stopped. Use GLO in LIVE to stop and wait. After a disconnect, reconnect and check which project is active." },
+          "check": { "ru": "Для продолжения игры нажми HOME. Чтобы завершить беспроводной сеанс, на свободной странице LIVE нажми EDIT. Дождись LIVE OFF.", "en": "Press HOME to keep playing. To end the wireless session, press EDIT on the idle LIVE page. Look for LIVE OFF." },
+          "notice": { "ru": "", "en": "" }
+        }
+      ]
+    },
+    {
+      "id": "record",
+      "title": { "ru": "Запись и экспорт звука", "en": "Record and export audio" },
+      "lessons": [
+        {
+          "id": "usb-master",
+          "title": { "ru": "USB MASTER при 44,1 кГц", "en": "USB MASTER at 44.1 kHz" },
+          "setup": { "ru": "Для готового стереомикса подготовь телефон с USB host, кабель передачи данных или OTG и наушники. Останови транспорт.", "en": "For a finished stereo mix use a USB host phone, a data cable or OTG adapter and headphones. Stop playback." },
+          "action": { "ru": "На FM‑1 удерживай HOME и поверни SELECT до раздела AUDIO. Ручкой 2 выбери USB AUDIO MASTER. Ручкой 3 поставь USB RATE 44.1k. Отпусти HOME. После настройки подключи USB к телефону.", "en": "On FM‑1 hold HOME and turn SELECT to AUDIO. Set knob 2 USB AUDIO to MASTER. Set knob 3 USB RATE to 44.1k. Release HOME. Connect USB to the phone after setting the rate." },
+          "check": { "ru": "Проверь на инструменте MASTER и 44.1k. FULL берёт сигнал до общей регулировки громкости. На телефоне дополнительно сверь частоты входа и файла.", "en": "Confirm MASTER and 44.1k on the instrument. FULL taps the signal before master volume. Check both input and file rates on your phone too." },
+          "notice": { "ru": "Проверка считывает настройки панели. Android может менять частоту. Если вход не появился, попробуй USB RATE AUTO и переподключи кабель.", "en": "The check reads panel settings. Android may resample. If the input is missing, try USB RATE AUTO and reconnect the cable." },
+          "verify": {
+            "track": 255,
+            "eq": {
+              "usbFull": 0,
+              "usbRate": 1
+            }
+          },
+          "source": "USB"
+        },
+        {
+          "id": "usb-take",
+          "title": { "ru": "Стереодубль целиком", "en": "Capture the stereo mix" },
+          "setup": { "ru": "На SONG 2/3 выбери LINE 1 и включи SONG. Выключи CLICK. Вернись на TRACKS. В рекордере выбери USB и разреши Android доступ к записи звука.", "en": "Choose LINE 1 on SONG 2/3 and enable SONG. Turn CLICK off. Return to TRACKS. Choose USB in the recorder and grant Android audio recording permission." },
+          "action": { "ru": "На телефоне нажми «Начать запись». Дождись состояния записи и запусти PLAY на FM‑1. После восьми тактов останови PLAY. Дай реверберации затихнуть и нажми «Остановить» на телефоне.", "en": "Tap “Начать запись” (start recording) on the phone. Wait until recording is active and start PLAY on FM‑1. Stop PLAY after eight bars. Let the reverb fade, then tap “Остановить” (stop) on the phone." },
+          "check": { "ru": "В «Моих записях» прослушай начало и конец WAV. Должны быть слышны стереопанорама, эхо и хвост. Если пики хрипят, убавь уровень и запиши новый дубль.", "en": "In “Мои записи” (my recordings), play the beginning and end of the WAV. Check stereo placement, echo and the tail. Lower the level and retake if peaks distort." },
+          "notice": { "ru": "Приложение принимает USB-вход FM‑1. Держи рекордер открытым весь дубль. При уходе с экрана запись завершится.", "en": "The app uses the FM‑1 USB input. Keep the recorder screen open for the entire take. Leaving it ends recording." },
+          "source": "USB"
+        },
+        {
+          "id": "ble-take",
+          "title": { "ru": "Черновик через Bluetooth", "en": "A Bluetooth sketch" },
+          "setup": { "ru": "BT Core не передаёт звук по Bluetooth. С этой прошивкой пропусти уроки 57–59 и открой урок 60 со стереодублем USB. Здесь нужна экспериментальная прошивка LIVE с передачей звука и MTU от 119 байт. Заверши практику и передачу проектов.", "en": "BT Core cannot stream Bluetooth audio. With BT Core skip lessons 57–59 and open lesson 60 with your USB stereo take. This exercise requires experimental LIVE audio firmware and an MTU of at least 119 bytes. End practice and project transfers." },
+          "action": { "ru": "На FM‑1 нажми HOME до TRACKS. На телефоне открой рекордер, выбери Bluetooth и начни запись. Сыграй восемь тактов. Останови музыку и запись, оставаясь на экране рекордера.", "en": "Press HOME on the FM‑1 to return to TRACKS. Open the recorder, choose Bluetooth and start recording. Play eight bars. Stop playback and recording while staying on that screen." },
+          "check": { "ru": "Прослушай монофайл целиком. При потере пакетов в записи могут появиться провалы. Сравни с USB-дублем в наушниках.", "en": "Listen to the entire mono file. Lost packets can leave silent gaps. Compare with the USB take on headphones." },
+          "notice": { "ru": "Передача использует сжатие с потерями IMA ADPCM. WAV содержит декодированное моно 14 706 Гц. Остальные команды LIVE на время записи недоступны.", "en": "The stream uses lossy IMA ADPCM. The WAV contains decoded mono at 14,706 Hz. Other LIVE commands are unavailable during capture." },
+          "source": "BLE"
+        },
+        {
+          "id": "stems",
+          "title": { "ru": "Пять стереопар по USB", "en": "Five stereo pairs over USB" },
+          "setup": { "ru": "На BT Core пропусти этот урок и перейди к уроку 60. Здесь нужны экспериментальная прошивка с интерфейсом пяти дорожек и USB OTG. Останови стереозапись. На FM‑1 оставь музыкальный экран.", "en": "On BT Core skip ahead to lesson 60. This exercise requires experimental five-track firmware and USB OTG. Stop stereo recording. Leave the FM‑1 on its music screen." },
+          "action": { "ru": "В рекордере выбери «5 дорожек», дай доступ к USB, начни запись и запусти PLAY. Во время дубля оставь проект открытым. Останови PLAY и запись. В «Моих записях» нажми ▶ и прослушай партии по одной.", "en": "In the recorder choose “5 дорожек” (five tracks), grant USB access, start recording and press PLAY. Keep the same project open throughout. Stop PLAY and recording. In my recordings tap ▶ and audition each track in turn." },
+          "check": { "ru": "В порядке 1–5 слышны бас, аккорды, арпеджио, голос и ударные. Сохраняются панорама, уровни и обработка дорожек. Общие Delay, Reverb, Chorus и мастер сюда не входят.", "en": "Tracks 1–5 carry bass, chords, arpeggio, voice and drums in order. Track processing, levels and pan are retained. Shared Delay, Reverb, Chorus and master processing are excluded." },
+          "notice": { "ru": "Экспорт даёт ZIP с пятью синхронными стерео WAV PCM16. В заголовках указано 44 118 Гц по частоте устройства. Для общего звучания отдельно запиши USB MASTER.", "en": "Export provides a ZIP of five synchronised stereo PCM16 WAV files. Headers use the device rate of 44,118 Hz. Record USB MASTER separately for the complete mix." },
+          "source": "STEMS"
+        },
+        {
+          "id": "stems-fx",
+          "title": { "ru": "Пять дорожек и два возврата", "en": "Five tracks and two FX returns" },
+          "setup": { "ru": "На BT Core перейди к уроку 60. Здесь нужна экспериментальная прошивка S3M2. Подключи FM‑1 по USB OTG. В рекордере выбери «5 дорожек», «+ Delay и Reverb» и «IMA ADPCM».", "en": "On BT Core go to lesson 60. This exercise needs experimental S3M2 firmware. Connect FM‑1 over USB OTG. In the recorder select “5 дорожек” (five tracks), “+ Delay и Reverb” and “IMA ADPCM”." },
+          "action": { "ru": "Начни запись и запусти PLAY. Когда закончится фраза, останови PLAY на FM‑1. Оставь рекордер работать ещё два такта, около 4,8 секунды при 100 BPM. Если эхо слышно дольше, дождись тишины. Останови запись и экспортируй ZIP.", "en": "Start recording, then press PLAY. When the phrase ends, stop PLAY on FM‑1. Let the recorder run for two more bars, about 4.8 seconds at 100 BPM. If the echo lasts longer, wait for silence. Stop recording and export a ZIP." },
+          "check": { "ru": "В ZIP семь WAV. Слушай 06_Delay_Wet.wav и 07_Reverb_Wet.wav по отдельности. Это общие возвраты всех посылов, без исходного звука. После последнего удара слышен хвост.", "en": "The ZIP contains seven WAV files. Solo 06_Delay_Wet.wav and 07_Reverb_Wet.wav. Each is a shared return from all track sends, with no dry signal. Listen for the tail after the final hit." },
+          "notice": { "ru": "Дорожки 1–5 сохраняют PCM16. Два возврата сжаты с потерями IMA ADPCM 4 бита и записаны в WAV до общего Chorus и финальной обработки MASTER. Для сведения помести все семь файлов на разные дорожки с общего нуля. Если в редакторе есть Warp, отключи его.", "en": "Tracks 1–5 retain PCM16. The two returns use lossy 4-bit IMA ADPCM and capture the signal before shared Chorus and final MASTER processing. For mixing, align all seven files at the same start on separate tracks. If your editor has Warp, turn it off." },
+          "source": "STEMS_FX"
+        },
+        {
+          "id": "export",
+          "title": { "ru": "Проверь итоговые файлы", "en": "Check the exported files" },
+          "setup": { "ru": "На BT Core выбери удачный USB-стереодубль в «Моих записях» и экспортируй WAV. Указания для ZIP относятся только к раздельным дорожкам экспериментальных прошивок. Сохрани проект .s3p отдельно для правки нот и звуков.", "en": "On BT Core select a USB stereo take in My recordings and export a WAV. ZIP instructions apply only to separate tracks on experimental firmware. Keep a separate .s3p project copy for editing notes and sounds." },
+          "action": { "ru": "Прослушай первый удар, появление RIM и завершение. Нажми стрелку экспорта у дубля и выбери папку на телефоне. Дай файлу имя с темпом и версией. Для пяти дорожек сохрани ZIP.", "en": "Check the first kick, the entrance of RIM and the ending. Tap the export arrow on the take and choose a folder on your phone. Include tempo and version in the name. Save a ZIP for five tracks." },
+          "check": { "ru": "Открой экспортированный WAV из папки и прослушай оба канала. В ZIP проверь одинаковую длительность всех пяти WAV, а при включённых возвратах — всех семи.", "en": "Open the exported WAV from the folder and check both channels. For a ZIP, check that all five WAV files have the same duration, or all seven if you enabled FX returns." },
+          "notice": { "ru": "До экспорта дубли хранятся внутри приложения. Сохрани важные записи отдельно перед удалением приложения или очисткой данных.", "en": "Before export, takes live in the app’s storage. Keep separate copies of important recordings before uninstalling or clearing app data." },
+          "source": "USB"
+        }
+      ]
+    }
+  ]
+}

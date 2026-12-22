@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """One reviewed FM-1 build. No caller-supplied offsets or executable code."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -29,6 +29,15 @@ HASH = {
     'M-Flasher.exe': 'e268adff8826748231ef34db2b1bca7940e6b247f74a0082851abe21cf7c8b22',
 }
 
+# Preserve the published test.2 input profile for older tools. The new
+# installer can recognize test.2 with the packager for this specific unit.
+CORE_HASH = {
+    **HASH,
+    'test2.area': HASH['fw.area'],
+    'fw.area': 'ac18eeb777464615f75fca26de70c0ebe3859ebd14ad03315ecf50efd1b1d33b',
+    'projects.slot': '53d20e0e69a5c1382823fb006fc0868901db88407b414696a577bd8ccf9429ac',
+}
+
 # Original laboratory build. The area hash covers only the stored application,
 # with no user data, serial number, bootloader or device-specific calibration.
 PREVIOUS_BUILD = '81e61821f4f9ab119c264d4311c604bf14079e115ba37f152ed53182db53b794'
@@ -52,9 +61,11 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
-def checked(path):
+def checked(path, profile=None):
+    if profile is None:
+        profile = HASH
     data = path.read_bytes()
-    require(digest(data) == HASH[path.name], f'Изменён компонент {path.name}. Запуск отменён.')
+    require(digest(data) == profile[path.name], f'Изменён компонент {path.name}. Запуск отменён.')
     return data
 
 
@@ -132,16 +143,23 @@ class Images:
     stock: bytes
     ble: bytes
     slot: bytes
+    test2: bytes = field(default=b'', kw_only=True)
 
     def __post_init__(self):
         require(len(self.stock) == len(self.ble) == AREA_SIZE and len(self.slot) == END-SLOT,
                 'Некорректные размеры образов.')
         require(self.stock[SAMPLES-APP:] == self.ble[SAMPLES-APP:], 'Изменены заводские сэмплы.')
+        if self.test2:
+            require(len(self.test2) == AREA_SIZE and
+                    self.stock[SAMPLES-APP:] == self.test2[SAMPLES-APP:],
+                    'Не совпадает эталон test.2.')
         pages = tuple(APP+i for i in range(0, AREA_SIZE, PAGE)
                       if self.stock[i:i+PAGE] != self.ble[i:i+PAGE])
         require(pages == HEADER + BODY, 'Неожиданная карта различий прошивки.')
 
     def previous(self, raw):
+        if self.test2 and raw[APP:APP+AREA_SIZE] == self.test2:
+            return digest(raw[SLOT:END]) == HASH['projects.slot']
         return ((digest(raw[APP:APP+AREA_SIZE]), digest(raw[SLOT:END]))
                 in ((PREVIOUS_AREA, PREVIOUS_SLOT), (BLE1_AREA, BLE1_SLOT))
                 and raw[SAMPLES:APP+AREA_SIZE] == self.stock[SAMPLES-APP:])
@@ -151,13 +169,25 @@ class Images:
         return (area == self.stock or (area == self.ble and raw[SLOT:END] == self.slot)
                 or self.previous(raw))
 
+    def version(self, raw):
+        area = raw[APP:APP+AREA_SIZE]
+        if area == self.stock:
+            return 'SLOOP 3.4.4 beta без BLE'
+        if area == self.ble and raw[SLOT:END] == self.slot:
+            return 'BT Core 1C · CRC 39AD' if self.test2 else 'BLE test.2'
+        if self.previous(raw):
+            if area == self.test2:
+                return 'BLE test.2'
+            return 'BLE test.1' if digest(area) == BLE1_AREA else 'BLE lab'
+        return 'Неизвестная или повреждённая прошивка'
+
     def target(self, current, backup=None, recovery=False):
         raw = current.raw
-        area = raw[APP:APP+AREA_SIZE]
         new = bytearray(raw)
         if backup is None:
             require(self.healthy(raw),
-                    'Требуется точная сборка SLOOP 3.4.4 beta. После сбоя выберите «Откат».')
+                    'Сборка не распознана. Нужна поддерживаемая версия SLOOP 3.4.4 beta. '
+                    'После прерванной установки выберите «Откат».')
             new[APP:APP+AREA_SIZE] = self.ble
             new[SLOT:END] = self.slot
         else:
@@ -167,7 +197,7 @@ class Images:
                     'В копии нет целой поддерживаемой прошивки.')
             # Never accept a different app. For a recorded interrupted operation
             # only its mutable sectors may be torn, even the sector sharing samples.
-            if area not in (self.stock, self.ble) and not self.previous(raw):
+            if not self.healthy(raw):
                 require(recovery, 'Неизвестная прошивка. Нужна запись прерванной установки.')
                 require(raw[BODY[-1]+PAGE:APP+AREA_SIZE] == old[BODY[-1]+PAGE:APP+AREA_SIZE],
                         'Изменились постоянные участки приложения.')
@@ -178,8 +208,9 @@ class Images:
         return current.replace(new)
 
 
-def load_images(data_dir: Path, chip_key: str):
-    original, custom, slot, script = (checked(data_dir / name) for name in
+def load_images(data_dir: Path, chip_key: str, *, core=False):
+    profile = CORE_HASH if core else HASH
+    original, custom, slot, script = (checked(data_dir / name, profile) for name in
                                       ('original.area', 'fw.area', 'projects.slot', 'fwpkg.js'))
     require(zlib.crc32(slot) == int.from_bytes(custom[0x3fc:0x400], 'little'),
             'Контрольная сумма BLE не соответствует прошивке.')
@@ -206,4 +237,9 @@ def load_images(data_dir: Path, chip_key: str):
     def encode(area):
         return bytes.fromhex(pack(area.hex(), int(chip_key, 16)))
 
-    return Images(encode(original), encode(custom), slot)
+    test2 = encode(checked(data_dir/'test2.area', profile)) if core else b''
+    return Images(encode(original), encode(custom), slot, test2=test2)
+
+
+def load_core(data_dir: Path, chip_key: str):
+    return load_images(data_dir, chip_key, core=True)

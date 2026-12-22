@@ -7,14 +7,89 @@ android {
         applicationId 'io.github.yukurguz.sloopprojects'
         minSdk 26
         targetSdk 34
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 3
+        versionName '0.3.0'
+        resValue 'integer', 'bundled_songs', '0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    // Local courses are generated outside the source tree. Never bundle
+    // private resources in a release, even if the property was supplied.
+    if (project.hasProperty('smkCourse')) {
+        // Whitelist named local lesson files and sprite sheets.
+        def localSmk = project.file(project.property('smkCourse'))
+        def sheets = ['dubstep', 'futurebass', 'house', 'lofi', 'psy', 'synthwave', 'trance']
+        def staged = layout.buildDirectory.dir('generated/localSmk')
+        def prepareSmk = tasks.register('prepareSmk', Sync) {
+            from(localSmk) {
+                include 'lessons.json', 'missions.json', 'jam.json', 'school.json', 'mascots/stages.txt'
+                (0..66).each { i -> include("mascots/pair${i}.png", "mascots/scene${i}.png") }
+                sheets.each { name -> include('mascots/' + name + '.png') }
+            }
+            into staged
+        }
+        sourceSets.debug.assets.srcDir(staged)
+        tasks.configureEach { if (name == 'preDebugBuild') dependsOn(prepareSmk) }
+    }
     buildTypes {
+        debug {
+            applicationIdSuffix '.dev'
+            versionNameSuffix '-studio-dev'
+        }
         release { minifyEnabled false }
+    }
+    // The studio renderer is for offline export in personal builds. Only
+    // these two binaries and the repository's factory bank are staged.
+    if (project.hasProperty('studioNative')) {
+        def libs = project.file(project.property('studioNative'))
+        def bank = project.file(project.property('studioSamples'))
+        def targets = ['arm64-v8a/libsloopstudio.so', 'x86_64/libsloopstudio.so']
+        def samples = ['samples.bin', 'CREDITS-SAMPLES.txt']
+        if (!targets.every { new File(libs, it).isFile() } ||
+                !samples.every { new File(bank, it).isFile() }) {
+            throw new GradleException('Missing Studio renderer ABI or factory bank.')
+        }
+        def stage = layout.buildDirectory.dir('generated/studioRenderer')
+        def prepareStudio = tasks.register('prepareStudio', Sync) {
+            from(libs) { include targets; into 'jniLibs' }
+            from(bank) { include samples; into 'assets' }
+            into stage
+        }
+        // Keep the same verified bytes for the packaged JNI libraries.
+        packaging.jniLibs.keepDebugSymbols.add('**/libsloopstudio.so')
+        sourceSets.debug.jniLibs.srcDir(stage.map { it.dir('jniLibs') })
+        sourceSets.debug.assets.srcDir(stage.map { it.dir('assets') })
+        tasks.configureEach { if (name == 'preDebugBuild') dependsOn(prepareStudio) }
+    }
+    // Only the flat, verified output of tools/private_catalog.py is eligible.
+    // Build a personal APK from a disposable copy, outside version control.
+    if (project.hasProperty('personalMidi')) {
+        def music = project.file(project.property('personalMidi')).canonicalFile
+        for (def dir in [music, project.projectDir.canonicalFile, layout.buildDirectory.get().asFile.canonicalFile]) {
+            for (def parent = dir; parent != null; parent = parent.parentFile) {
+                if (new File(parent, '.git').exists()) {
+                    throw new GradleException('Personal MIDI requires a private, unversioned project copy and input directory.')
+                }
+            }
+        }
+        def files = music.listFiles()
+        if (!files || files.length != 1332 || !new File(music, 'index.json').isFile() ||
+                !files.every { f -> f.isFile() && !java.nio.file.Files.isSymbolicLink(f.toPath()) &&
+                        (f.name == 'index.json' || f.name ==~ /[a-z0-9][a-z0-9_-]{0,79}\.mid/) }) {
+            throw new GradleException('Run private_catalog.py and verify the personal input directory.')
+        }
+        def stagedMusic = layout.buildDirectory.dir('generated/privateMidi')
+        def prepareMusic = tasks.register('preparePrivateMidi', Sync) {
+            from(music) {
+                include 'index.json', '*.mid'
+                into 'private_smk'
+            }
+            into stagedMusic
+        }
+        buildTypes.debug.resValue 'integer', 'bundled_songs', Integer.toString(files.length - 1)
+        sourceSets.debug.assets.srcDir(stagedMusic)
+        tasks.configureEach { if (name == 'preDebugBuild') dependsOn(prepareMusic) }
     }
 }

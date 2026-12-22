@@ -16,11 +16,15 @@
 #include "board.h"
 #include "irq.h"
 
+#if defined(S3_CAPTURE) && !defined(USB_UPDATER)
+#define USB_STEMS
+#endif
 #define U_CON0        REG32(0x11800u)        /* bit 2: the SIE clocked; bit 13 a frame start pending, bit 12 acks it */
 #define U_CON1        REG32(0x11804u)        /* an SIE access: register << 8 | value, bit 14 read, bit 15 done */
 #define U_EP_CNT(n)   REG32(0x11808u + 4u * (n))
 #define U_EP0_ADR     REG32(0x11818u)
 #define U_EP1_TADR    REG32(0x1181Cu)
+#define U_EP2_TADR    REG32(0x11824u)
 #define U_EP_RADR(n)  REG32(0x11820u + 8u * ((n) - 1u))
 #define U_EP4_CNT     REG32(0x11834u)
 #define U_EP4_TADR    REG32(0x11838u)
@@ -71,11 +75,18 @@ static const char NAME[] = "SLOOP 3 Update";
 #else
 static const uint8_t DEV[18] = {
     18, 1, 0x10, 0x01, 0, 0, 0, PKT, 0x09, 0x12, 0x01, 0x00,     /* USB 1.1; vendor 0x1209 (pid.codes), product 0x0001 */
+#ifdef USB_STEMS
+    0x20, 0x03, 0, 1, 0, 1 };                                    /* separate descriptor cache from stereo-only builds */
+#define CONF_LEN 194
+#define USB_NIF 4
+#else
     0x10, 0x03, 0, 1, 0, 1 };                                    /* device 3.10 (with the audio input: a host that
                                                                   * kept 3.00's descriptors asks again); name: string 1 */
 #define CONF_LEN 178
+#define USB_NIF 3
+#endif
 static const uint8_t CONF[CONF_LEN] = {
-    9, 2, CONF_LEN, 0, 3, 1, 0, 0x80, 50,                        /* 3 interfaces, bus powered, 100 mA */
+    9, 2, CONF_LEN, 0, USB_NIF, 1, 0, 0x80, 50,                  /* bus powered, 100 mA */
     9, 4, 0, 0, 0, 1, 1, 0, 0,                                   /* audio control */
     10, 0x24, 1, 0x00, 0x01, 31, 0, 2, 2, 1,                     /*   its header: the audio stream (2) first, then the
                                                                   *   MIDI one (1): a host that drops MIDI from the
@@ -97,7 +108,12 @@ static const uint8_t CONF[CONF_LEN] = {
     7, 0x24, 1, 2, 1, 0x01, 0x00,                                /*   from terminal 2, a frame's delay, PCM */
     14, 0x24, 2, 1, 2, 2, 16, 2, 0x44, 0xAC, 0x00, 0x80, 0xBB, 0x00,   /* type I: 2 channels, 16 bits, 44100 or 48000 */
     9, 5, 0x84, 0x05, UA_MAXF * 4u, 0, 1, 0, 0,                  /*   endpoint 4 IN, isochronous, asynchronous, 1 ms */
-    7, 0x25, 1, 0x01, 0, 0, 0 };                                 /*   its rate can be set */
+    7, 0x25, 1, 0x01, 0, 0, 0,                                   /*   its rate can be set */
+#ifdef USB_STEMS
+    9, 4, 3, 0, 1, 0xff, 0x53, 1, 0,                             /* vendor interface 3, S3M1 */
+    7, 5, 0x82, 2, PKT, 0, 0,                                    /* endpoint 2 IN, bulk */
+#endif
+};
 _Static_assert(sizeof CONF == CONF_LEN, "the configuration's length");
 static const uint8_t LANG[4] = { 4, 3, 0x09, 0x04 };
 static const char NAME[] = "FM-1 SLOOP 3";
@@ -131,24 +147,105 @@ static struct {
 static uint8_t rxq[RXN][4] __attribute__((section(".lowbss"))), txq[TXN][4] __attribute__((section(".lowbss")));   /* (written before read) */
 static uint32_t rx_w, rx_r, tx_w, tx_r, lost;
 
+#ifdef USB_STEMS
+/* A failed SIE transaction must never count as EP2 acknowledging DMA or
+ * leave an assumed endpoint selection in use. Cleared on a fresh take. */
+static uint8_t st_sie_fault;
+#define SIE_FAULT() (st_sie_fault = 1)
+#else
+#define SIE_FAULT() ((void)0)
+#endif
+#ifndef S3_STEM_SIM
+#define USB_SSYNC() __asm__ volatile("ssync" ::: "memory")
 static void pause_(void) { for (int i = 0; i < 40; i++) __asm__ volatile("nop" ::: "memory"); }
 static void sie_wr(uint32_t r, uint32_t v)
 {
-    if (!(U_CON0 & 4u)) return;
+    if (!(U_CON0 & 4u)) { SIE_FAULT(); return; }
     pause_();
     U_CON1 = (r << 8 & 0xFFFF00u) | (v & 0xFFu);
     CSYNC();
-    for (uint32_t n = WAIT; n && !(U_CON1 & 0x8000u); n--) { }
+    for (uint32_t n = WAIT; n; n--) if (U_CON1 & 0x8000u) return;
+    SIE_FAULT();
 }
-static uint32_t sie_rd(uint32_t r)
+static uint32_t sie_read(uint32_t r, int spaced)
 {
-    if (!(U_CON0 & 4u)) return 0;
-    pause_();
+    if (!(U_CON0 & 4u)) { SIE_FAULT(); return 0; }
+    if (!spaced) pause_();
     U_CON1 = (r << 8 & 0xFFBF00u) | 0x4000u;
     CSYNC();
     for (uint32_t n = WAIT; n; n--) if (U_CON1 & 0x8000u) return U_CON1 & 0xFFu;
+    SIE_FAULT();
     return 0;
 }
+#define sie_rd(r) sie_read((r), 0)
+#else
+#define sie_read(r, spaced) ((void)(spaced), sie_rd(r))
+#endif
+
+#ifdef USB_STEMS
+/* USB0 controller source 9 (AC79 WL82 hwi.h); USB_CON0 SIEIE bit 11
+ * (asm/usb.h). Enable only during the bulk take. 2 kHz polling alone
+ * cannot service 14,706 IN packets/s. Share the entry body with TIMER5,
+ * at the same priority so neither can interleave indexed SIE accesses. */
+#ifndef S3_STEM_SIM
+__asm__(".section .text.isr_stem,\"ax\",@progbits\n"
+        ".globl isr_stem\n.balign 2\nisr_stem:\n"
+        "[--sp] = {psr, rets, reti}\n[--sp] = {r3-r0}\n"
+        "call usb_tick\n{r3-r0} = [sp++]\n{psr, rets, reti} = [sp++]\n"
+        "csync\nrti\n.text\n");
+extern void isr_stem(void);
+#endif
+#define ST_ICFG REG32(0x1EEF104u)
+#define ST_VEC REG32(0x01C7FE24u)
+static void st_irq(int on)
+{
+    if (on) {
+        ST_VEC = (uint32_t)(uintptr_t)isr_stem;
+        ST_ICFG = (ST_ICFG & ~0xF0u) | 0x30u;
+        st_sie_fault = 0;
+        sie_wr(S_INT_TX1E, 5);
+        U_CON0 |= 1u << 11;
+    } else {
+        U_CON0 &= ~(1u << 11);
+        ST_ICFG &= ~0x10u;
+        sie_wr(S_INT_TX1E, 1);
+        sie_wr(S_INDEX, 2);
+        sie_wr(S_TX_CSR1, 8);        /* flush a pending packet, keep the toggle between STARTs */
+    }
+}
+#include "usb_stem.inc"
+static void ep2_setup(void)
+{
+    st_reset();
+    sie_wr(S_INDEX, 2);
+    sie_wr(S_TX_MAX, 0xFF); sie_wr(S_TX_CSR1, 0x48); sie_wr(S_TX_CSR2, 0);
+    U_CON0 &= ~(1u << 21);
+}
+static void ep2_service(int selected)
+{
+    if (!st_info.state) return;
+    uint32_t now = irq_ticks();
+    if (now - st.since >= 2000u) { st_reset(); return; } /* reader disappeared without a USB disconnect */
+    if (!stem_active()) return;
+    if (st_sie_fault) { st_reset(); return; }
+    if (!st.tx && st.r == st.w && st_info.state == ST_RUN) return;
+    if (!selected) sie_wr(S_INDEX, 2);
+    uint32_t csr = sie_rd(S_TX_CSR1);
+    if (st_sie_fault) { st_reset(); return; }
+    if (csr & 1u) return; /* current DMA slot still owned by EP2 */
+    if (st.tx == 2) { st_reset(); return; } /* terminating ZLP taken */
+    if (st.tx) { st_next_ack(); st.since = now; }
+    if (st.r != st.w) st.tx = 1;
+    else if (st_info.state == ST_DRAIN) st.tx = 2;
+    else { st.tx = 0; return; }
+    CSYNC();
+    U_EP2_TADR = (uint32_t)(uintptr_t)st_next_packet();
+    U_EP_CNT(2) = st.tx == 1 ? PKT : 0;
+    CSYNC();
+    sie_wr(S_TX_CSR1, 1);
+    if (st_sie_fault) st_reset();
+}
+#endif
 
 /* ---------------------------------------------------------------- endpoint 0: the standard requests */
 static void e0_chunk(void)
@@ -232,7 +329,7 @@ static void e0_service(void)
     if (csr & C0_SETUPEND) { sie_wr(S_CSR0, C0_SERVED_SETUPEND); e0_sending = 0; }   /* the host gave up on it */
     if (e0_sending) { if (!(csr & C0_TXRDY)) e0_chunk(); return; }
     if (!(csr & C0_RXRDY)) return;
-    __asm__ volatile("ssync" ::: "memory");
+    USB_SSYNC();
     if (ua.e0_rx) {                                                          /* SET_CUR's 3 bytes: Hz */
         ua.e0_rx = 0;
         if (sie_rd(S_COUNT0) >= 3u) ua_rate((uint32_t)ep0[0] | (uint32_t)ep0[1] << 8 | (uint32_t)ep0[2] << 16);
@@ -251,12 +348,42 @@ static void e0_service(void)
     case 0x0009:                                                             /* SET_CONFIGURATION */
         if (ep0[2] > 1) goto stall;
         conf = ep0[2];
+#ifdef USB_STEMS
+        ep2_setup();
+#endif
         if (conf) { ep1_setup(); ep4_setup(); }
         ua_stream(0); ua.r48 = (uint8_t)(ua.force == 2);
         break;
     case 0x8008: e0_send(&conf, 1, asked); return;                           /* GET_CONFIGURATION */
     case 0x810A: { static uint8_t a; a = ep0[4] == 2 ? ua.alt : 0; e0_send(&a, 1, asked); return; }   /* GET_INTERFACE */
+#ifdef USB_STEMS
+#ifdef S3_LOSSLESS
+    case 0xC156:                                                            /* S3M4, independent L/R predictor */
+    case 0xC155:                                                            /* S3M3, all seven pairs PCM16 */
+#endif
+#ifdef S3_WET
+    case 0xC154:                                                            /* S3M2, as above plus wet pairs */
+#endif
+    case 0xC153:                                                            /* vendor IN on interface 3 */
+        if (!conf || ep0[4] != 3 || ep0[5] || value > 2 || asked != sizeof st_info) goto stall;
+#ifdef S3_LOSSLESS
+        if (!st_control(value, ua.alt, (int)req - 0x53)) goto stall;
+#else
+        if (!st_control(value, ua.alt, req == 0x54u)) goto stall;
+#endif
+        e0_send((const uint8_t *)&st_info, sizeof st_info, asked); return;
+    case 0x010B:
+        if (ep0[4] == 2) {
+            if (value > 1 || (value && (stem_active() || st_info.state == ST_WAIT))) goto stall;
+            ua_stream(value);
+        } else if (ep0[4] == 3) {
+            if (value) goto stall;
+            ep2_setup();
+        }
+        break;
+#else
     case 0x010B: if (ep0[4] == 2) ua_stream(ep0[2] & 1u); break;               /* SET_INTERFACE: the audio's alternate */
+#endif
     case 0x2201:                                                             /* SET_CUR, endpoint 4: its rate */
         if (ep0[4] != 0x84u || ep0[3] != 1u) goto stall;
         if (asked) { ua.e0_rx = 1; sie_wr(S_INDEX, 0); sie_wr(S_CSR0, C0_SERVED); return; }   /* (the 3 bytes follow) */
@@ -269,6 +396,12 @@ static void e0_service(void)
     }
     case 0x8000: case 0x8100: case 0x8200: e0_send(zero, 2, asked); return;  /* GET_STATUS */
     case 0x0201: case 0x0203:                                                /* CLEAR / SET_FEATURE (endpoint) */
+#ifdef USB_STEMS
+        if (ep0[4] == 0x82u && !value) {
+            ep2_setup();
+            if (req == 3) sie_wr(S_TX_CSR1, 0x10);
+        }
+#endif
         if (req == 1 && (ep0[4] & 0x7Fu) == 1) {                             /* halt cleared: data toggle back to 0 */
             sie_wr(S_INDEX, 1);
             if (ep0[4] & 0x80u) sie_wr(S_TX_CSR1, 0x48); else sie_wr(S_RX_CSR1, 0x90);
@@ -296,7 +429,7 @@ static void ep1_receive(void)
     if (!(csr & 1u)) return;
     uint32_t n = sie_rd(S_RX_CNT1) | sie_rd(S_RX_CNT2) << 8;
     if (n > PKT) n = PKT;
-    __asm__ volatile("ssync" ::: "memory");
+    USB_SSYNC();
     for (uint32_t i = 0; i + 3 < n; i += 4) {
         if (!(ep1_out[i] & 15u)) continue;                         /* code index 0: reserved, nothing */
         uint8_t *q = rxq[rx_w % RXN];
@@ -353,6 +486,9 @@ void usb_audio_put(const int32_t *o, uint32_t n)       /* (the render: a block o
     ua_w = w;
 }
 void usb_audio_rate(int mode) { ua.force = (uint8_t)(mode > 2 ? 0 : mode); }
+#if defined(__clang__) && defined(S3_LOSSLESS) && defined(USB_STEMS)
+__attribute__((noinline,minsize))
+#endif
 static void ep4_service(void)                          /* (the tick) a packet as soon as the last has gone */
 {
     if (!conf || !ua.alt) return;
@@ -399,13 +535,31 @@ static void frame_watch(uint32_t bus)
     if (f != frame_n) { frame_n = f; t_moved = now; suspended = 0; }
     else if (now - t_moved > 100000u * mhz) suspended = 1;
 }
+#if defined(__clang__) && defined(S3_LOSSLESS) && defined(USB_STEMS)
+__attribute__((minsize))
+#endif
 static void usb_service(void)
 {
     if (!open_) return;
     if (U_CON0 & (1u << 13)) U_CON0 |= 1u << 12;                   /* a frame's start: acknowledged (it goes on with the
                                                                     * cable out: no sign of a host, SLOOP 2.8.5 found) */
-    uint32_t bus = sie_rd(S_INT_USB), tx = sie_rd(S_INT_TX1), rx = sie_rd(S_INT_RX1);
+#if defined(USB_STEMS) && defined(S3_LOSSLESS)
+    /* TIMER0 runs continuously. After 1024 ticks (17 us at 60 MHz)
+     * since the last SIE access we have already waited longer than
+     * the 40-iteration pause. The low word can underestimate elapsed
+     * time across a wrap, never overestimate it. Only the first read
+     * qualifies. All within-service accesses keep their normal delay. */
+    int recording = st_info.state == ST_RUN;
+    int spaced = recording && (uint16_t)(time_ticks() - st.serviced) >= 1024u;
+    uint32_t bus = sie_read(S_INT_USB, spaced);
+#else
+    uint32_t bus = sie_rd(S_INT_USB);
+#endif
+    uint32_t tx = sie_rd(S_INT_TX1), rx = sie_rd(S_INT_RX1);
     frame_watch(bus);
+#ifdef USB_STEMS
+    if ((bus & 0x05u) || suspended) st_reset();
+#endif
     if (bus & 0x04u) {                                             /* a bus reset: back to the start */
         sie_wr(S_FADDR, 0);
         conf = 0; e0_sending = 0; addr_pending = 0; rx_pend = 0; ua.e0_rx = 0; ua_stream(0); ua.r48 = (uint8_t)(ua.force == 2);
@@ -413,10 +567,28 @@ static void usb_service(void)
         U_EP0_ADR = (uint32_t)(uintptr_t)ep0;
         sie_wr(S_INT_USBE, 0x07); sie_wr(S_INT_TX1E, 0x01); sie_wr(S_INT_RX1E, 0);
     }
-    if (tx & 0x01u) e0_service();
-    if (conf && ((rx & 0x02u) || rx_pend)) ep1_receive();
-    if (conf) ep1_send();
-    ep4_service();
+#ifdef USB_STEMS
+    /* While a transfer is armed, the previous service finished on EP2.
+     * Only the indexed EP0/1/4 paths below can change that selection.
+     * A reset or fresh START cannot inherit it (no active TX). Always
+     * re-read CSR1 even on an IRQ: TIMER5 may have consumed a prior ACK. */
+    int selected = st.tx && !bus && !(tx & 1u) && !(rx & 2u) &&
+                   !rx_pend && tx_r == tx_w && !ua.alt;
+#else
+    int selected = 0;
+#endif
+    if (!selected) {
+        if (tx & 0x01u) e0_service();
+        if (conf && ((rx & 0x02u) || rx_pend)) ep1_receive();
+        if (conf) ep1_send();
+        ep4_service();
+    }
+#ifdef USB_STEMS
+    ep2_service(selected);
+#ifdef S3_LOSSLESS
+    if (recording) st.serviced = (uint16_t)time_ticks();
+#endif
+#endif
 }
 void usb_midi_poll(void) { if (!ticking) usb_service(); }   /* (once the tick serves the port: nothing here) */
 void usb_tick(void) { usb_service(); }
@@ -448,7 +620,13 @@ void usb_midi_open(void)
 }
 int usb_midi_ready(void) { return open_ && conf; }
 int usb_host_live(void) { return open_ && conf && !suspended; }
-void usb_midi_close(void) { U_IO_CON0 &= ~0xF0u; open_ = 0; conf = 0; }   /* off the bus (D+ let go) */
+void usb_midi_close(void)
+{
+#ifdef USB_STEMS
+    stem_stop();
+#endif
+    U_IO_CON0 &= ~0xF0u; open_ = 0; conf = 0;                       /* off the bus (D+ let go) */
+}
 int usb_midi_take(uint8_t pk[4])
 {
     if (rx_r == rx_w) return 0;

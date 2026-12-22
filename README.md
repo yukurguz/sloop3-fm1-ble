@@ -1,7 +1,14 @@
-> **FM-1 BLE project transfer · experimental fork**
-> [Руководство и сборка](ble/README.md) · [Android](android/README.md) · [Windows](installer/README.md) · [Releases](https://github.com/yukurguz/sloop3-fm1-ble/releases)
-> BLE test.1 was verified on one FM-1. Use the dedicated Windows installer for BLE builds.
-> This branch uses the 32 KiB SLOOP 2.8 section storage for the optional radio module.
+# FM‑1 · BT Core 1C + SLOOP Projects
+
+**[Скачать выпуск](https://github.com/yukurguz/sloop3-fm1-ble/releases/tag/v3.4.4-bt-core.1)** · [Быстрый старт](docs/BT-CORE-START.ru.md) · [Демо с музыкой](docs/BT-CORE-VIDEO.ru.md)
+
+На этой ветке можно загружать проекты с Android по Bluetooth прямо во время игры, проходить курс с подсветкой клавиш и учить свои MIDI. Для обновления с совместимой SLOOP 3.4.4 нужен комплект Windows x64 из этого выпуска. **На заводскую M‑VAVE его ставить нельзя.** Радиомодуль занимает 32 КиБ старых секций A–D SLOOP 2.8. Сначала сделайте копии.
+
+[Установка и откат](installer/README.md) · [Подключение, LIVE и тренажёр](docs/BT-CORE-PLAY.ru.md) · [Своя библиотека](docs/BT-CORE-LIBRARY.ru.md) · [Что проверено](docs/BT-CORE-START.ru.md#status)
+
+**Experimental fork** · Use the BT Core installer only on a supported SLOOP installation. This is a single-core Bluetooth profile. Studio recording modes are excluded. The upstream instructions below describe standard SLOOP.
+
+---
 
 # SLOOP 3
 
@@ -17,8 +24,8 @@ sounds, 46 drum kits, a step sequencer with a piano roll, 27 punch-in effects, s
 | **SLOOP 3** | public beta, rewritten from scratch | this repository · [installer](https://isod89.github.io/sloop3-fm1/) |
 | **SLOOP 2.8** | stable, tried and tested | [github.com/isod89/sloop-fm1](https://github.com/isod89/sloop-fm1) · [installer](https://isod89.github.io/sloop-fm1/) |
 
-The two live apart: their own repositories, installers and releases. SLOOP 3 never writes SLOOP 2.8's data, so you
-can go back at any time with the backup the installer makes.
+Standard SLOOP 3 preserves the 2.8 storage area. **BT Core and the BLE fork use the 32 KiB for sections A–D.**
+Keep a verified full backup from before the first BLE installation if you need those sections later.
 
 ![The screens of SLOOP 3: tracks, sounds, drums, the piano roll, the punch-in effects, a visualiser](docs/screens.png)
 
@@ -107,10 +114,12 @@ never had.
 - **USB audio** (class compliant, 44.1 or 48 kHz), USB MIDI in and out, MIDI in on the TRS jack.
 - A **web editor** in the browser: LIVE, sounds, sequencer, mixer, song, samples, kits (and a drum kit from your own samples), FM6 bank, projects, settings,
   theme.
-- **Your SLOOP 2.8 work comes along**: at its first start SLOOP 3 opens SLOOP 2.8's projects, user presets,
-  favourites, samples, SYN kits, FM6 bank and settings. It only reads them.
+- Standard SLOOP 3 imports SLOOP 2.8 projects, user presets, favourites, samples, SYN kits, FM6 bank and settings.
+  BT Core requires an existing supported SLOOP 3 installation and replaces the old A–D sections.
 
-## Install
+## Install standard upstream SLOOP 3
+
+For **BT Core**, use the [Windows guide](installer/README.md) and [BT Core package](https://github.com/yukurguz/sloop3-fm1-ble/releases/tag/v3.4.4-bt-core.1). The upstream web installer below installs standard SLOOP.
 
 SLOOP 3 installs from a web page over USB MIDI, **only through
 [m-bootloader](https://github.com/jvitkauskas/m-bootloader)**'s MIDI MODE, and we recommend m-bootloader to every
@@ -131,11 +140,11 @@ you through five steps:
 4. **Back up**: the whole flash (1 MB) as a file in your downloads. Nothing is written.
 5. **Install**: about a minute. The package is read and checked before anything is erased.
 
-You can also download `installer-sloop3-*.html` from the [latest release](../../releases/latest) and open it from
+You can also download `installer-sloop3-*.html` from the [upstream releases](https://github.com/isod89/sloop3-fm1/releases) and open it from
 your disk.
 
-**Going back to SLOOP 2.8:** restore the backup you made before installing SLOOP 3, with M-Flasher. SLOOP 2.8 and
-everything it kept come back exactly as they were.
+**Going back to SLOOP 2.8** requires the original backup of this device from before installing SLOOP 3.
+The BT Core rollback returns to the supported version captured at the upgrade. It cannot recover A–D from a backup made after they were overwritten.
 
 ## Building
 

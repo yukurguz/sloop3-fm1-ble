@@ -73,11 +73,22 @@
 #include "../hal/fm1/usb.h"
 #include "../hal/fm1/uart.h"
 #include "../hal/fm1/irq.h"
+#ifdef S3_LIVE
+#include "../ble/live_radio.h"
+#include "../ble/live_transfer.h"
+#include "../app/live_store.h"
+#include "live_bar.h"
+#ifdef S3_TRAIN
+#include "../ble/live_train.h"
+#endif
+#endif
 
 #define VERSION "3.4.4"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
-#ifdef HOST
+#if defined(S3_STUDIO)
+#define COLD /* Keep UI and hardware code discardable in the offline renderer. */
+#elif defined(HOST)
 #define COLD __attribute__((section("tw_xt")))                   /* (3.4.1: the twin sees a call to one with the window off) */
 #else
 #define COLD __attribute__((section(".xtext.main"), minsize))   /* (4.0.1: the smallest code: the room before the sample bank) */
@@ -87,10 +98,57 @@
 #define HALF_FRAMES 256u
 #define NTRK 5
 
+#ifdef S3_LIVE
+/* Only enter the extra XIP slot after validating it. The ordinary boot
+ * and all callbacks reachable with the flash window closed stay outside. */
+#if defined(HOST)
+#define LIVE_CODE COLD
+void tw_live_handoff(uint64_t pos, uint64_t target);
+static uint64_t live_target;
+#else
+#define LIVE_CODE __attribute__((section(".livext"), minsize, noinline))
+#endif
+#if defined(S3_LOSSLESS) && !defined(HOST)
+/* Only referenced after the BLE slot CRC has passed. */
+#define LIVE_FAR __attribute__((section(".capture_far"), minsize, noinline))
+#elif defined(S3_RF_BREAK) && !defined(HOST)
+/* Project UI and transfer helpers only, after the slot CRC check. */
+#define LIVE_FAR __attribute__((section(".break_far"), minsize, noinline))
+#else
+#define LIVE_FAR LIVE_CODE
+#endif
+#ifdef S3_CAPTURE
+#include "capture_codec.h"
+#include "../hal/fm1/usb_stem.h"
+enum { CAP_OFF, CAP_BLE, CAP_DRAIN, CAP_STEMS };
+static uint8_t capture_mode;
+#endif
+#define HK_LIVE 6
+#define UI_LIVE 251
+static live_bar lb;
+static uint8_t live_on, live_page, live_release, live_checked, live_loading;
+static int8_t live_result;
+static float live_saved_bpm;
+#ifdef S3_SET
+uint8_t live_set_active;  /* belongs to the instrument, not the radio connection */
+#endif
+static int live_busy(void)
+{
+    return live_on &&
+        ((live.phase >= LIVE_READING && live.phase <= LIVE_WRITING) || live.phase == LIVE_ARMED);
+}
+COLD static void live_open(int again);
+LIVE_CODE static void live_controls(uint32_t pr);
+LIVE_FAR static void live_view(ui_view *v);
+LIVE_CODE static void live_draw(const ui_view *v);
+#endif
+
 static int16_t fxmem[GB_FX_MEM - GB_REV_LOW];   /* (the reverb's first lines: in pmem, low RAM) */
 static gb_sound S __attribute__((section(".lowbss")));   /* (snd_init clears it) */
 /* (.bootbss: buffers written before they are read, each block; see fw/ram.ld) */
+#ifndef S3_LIVE
 static gb_bus busA __attribute__((section(".bootbss"))), busB __attribute__((section(".bootbss")));
+#endif
 static int32_t abuf[2 * HALF_FRAMES * 2] __attribute__((aligned(32), section(".bootbss")));
 static seq_t Q __attribute__((section(".lowbss")));
 static seq_hist HIST __attribute__((section(".lowbss")));         /* (seq_init clears what is read) */
@@ -105,7 +163,34 @@ static int sg_cur;                          /* SONG 2/2: the entry the knobs edi
 static int rescue, safe_start, safe_hold;           /* safe_hold: a safe start with every place used: no save until one is opened */
 /* the quick chain: SAVE held and several pattern keys one after the other: they play in turn, each to its end */
 static uint8_t chain[SEQ_NPAT], chain_n, chain_pos, chain_on;   /* (4.0: a chain: pattern keys tapped in one SAVE hold) */
+#ifdef S3_LIVE
+/* Only boot_flash needs a complete legacy file. Before audio_start and the
+ * first render, both mixing buses are idle. They are written before use. */
+typedef union {
+    uint8_t legacy[STORE_MAX];
+    struct {
+        union { uint8_t io[8704]; project_scene scene; };
+        gb_bus a;
+        union { gb_bus b; int32_t full[GB_BLOCK * 2]; };
+    } run;
+} live_workspace;
+#ifdef S3_RF_CHECK
+extern live_workspace live_work;
+_Static_assert(sizeof live_work == 0x4248, "rf_boot.ld workspace");
+#else
+static live_workspace live_work __attribute__((aligned(4), section(".bootbss")));
+#endif
+#define boot_sbuf live_work.legacy
+#define sbuf live_work.run.io
+#define busA live_work.run.a
+#define busB live_work.run.b
+_Static_assert(sizeof(project_scene) <= sizeof sbuf, "LIVE scenes must fit the shared scratch");
+_Static_assert(sizeof live_work.run >= STORE_MAX, "legacy import fits over unused buses");
+_Static_assert(sizeof sbuf >= 4096 && sizeof sbuf >= US_FILE && sizeof sbuf >= XB_FM6_LEN && sizeof sbuf >= XB_SYN_LEN, "editor banks");
+#else
 static uint8_t sbuf[STORE_MAX] __attribute__((aligned(4), section(".bootbss")));   /* the project as bytes */
+#define boot_sbuf sbuf
+#endif
 COLD static int sbuf_held(void);     /* (3.1.1) the editor's transfer is in sbuf: nothing else may write it */
 COLD static void sbuf_used(void);    /* (3.1.1) sbuf rewritten: the editor's read of a file starts again */
 COLD static uint32_t proj_measure(uint32_t *crc);   /* (3.3.5) the project's length and CRC */
@@ -158,7 +243,21 @@ static const char *boot_msg;                 /* (what the first message says, if
 /* 3.3.2: where the last run was when it stopped (a restart keeps the RAM: .noinit, never cleared; a power-off does
  * not, and its garbage fails the magic). The next start says it: "RESTART IN MIX/FX · ECHO · 3 MIN", the place
  * in the loop, the punch-in running, how long it had played. A few stores a pass: nothing to hear */
-enum { W_NONE, W_MIDI, W_SEQ, W_VOICES, W_MIX, W_USB, W_SAVE, W_FLASH, W_SCREEN, W_N };
+enum { W_NONE, W_MIDI, W_SEQ, W_VOICES, W_MIX, W_USB, W_SAVE, W_FLASH, W_SCREEN,
+#ifdef S3_LIVE
+       W_BT_MUTE, W_BT_CRC,
+#ifdef S3_RF_BREAK
+       W_BT_BREAK,
+#endif
+       W_BT_START, W_BT_READY,
+#ifdef S3_RF_BOOT
+       W_BT_ADV, W_BT_AUDIO,
+#ifdef S3_RF_GATE
+       W_PAIR, W_HANDOFF, W_LOOP, W_LIVE, W_POLL,
+#endif
+#endif
+#endif
+       W_N };
 #define CRUMB_MAGIC 0x43524D42u                                  /* "CRMB" */
 #ifdef S3_BLE
 /* One-shot request in existing retained RAM. Never set a persistent boot flag. */
@@ -170,6 +269,25 @@ enum { W_NONE, W_MIDI, W_SEQ, W_VOICES, W_MIX, W_USB, W_SAVE, W_FLASH, W_SCREEN,
 static volatile struct { uint32_t magic, where, fx, blocks, load, voices; } crumb __attribute__((section(".noinit")));
 #define crumb_at(w) (crumb.where = (w))
 static char crash_msg[96] __attribute__((section(".lowbss")));   /* (.lowbss: not cleared; crumb_report sets it) */
+#ifdef S3_RF_GATE
+/* Valid only from the verified advertising gate until explicit radio off.
+ * Keep the existing, separate zero-block calibration failure report. */
+#define PAIR_MAGIC 0x42544731u
+static volatile uint32_t pair_mark __attribute__((section(".noinit")));
+#endif
+#ifdef S3_RF_STAGES
+/* Retained only for the fault page. Never replace W_HANDOFF during flash
+ * migration (its RAM watchdog checks that value). TIMER5 can preempt BLE,
+ * so its single writer must not overwrite the independent BLE IRQ trace. */
+/* A complete pair of words keeps the following interrupt stack aligned. */
+static volatile uint32_t bt_stage __attribute__((section(".noinit.bt_stages")));
+static volatile uint32_t bt_tick __attribute__((section(".noinit.bt_stages")));
+#define BT_STEP(n) (bt_stage = (n))
+#define BT_TICK(n) (bt_tick = (n))
+#else
+#define BT_STEP(n) ((void)0)
+#define BT_TICK(n) ((void)0)
+#endif
 static uint32_t proj_used, saved_crc, saved_len;   /* proj_used: 1 when a saved copy of the project is in the flash (3.3.5: one project) */
 enum { HK_OPEN = 0, HK_NEW = 2, HK_SAVE = 4 };      /* (3.3.6) HOME held: the white keys of OPEN, NEW, SAVE (were 1, 8, 16): 1, 3, 5, a key between */
 static uint32_t proj_at, saving_len, save_retry, home_arm_t; static int home_arm;          /* (3.3.5) the saved copy's data in the flash; the length being saved; saves begun again */
@@ -513,7 +631,7 @@ static void ps_follow(void)                         /* (in the audio block: the 
     }
 }
 static void sq_switched(seq_t *q, int t) { (void)q; (void)t; ps_follow(); }   /* (3.4.2, #24: before its first notes) */
-static void sound_from_base(void)                                        /* (before a save: the own values) */
+static void __attribute__((unused)) sound_from_base(void)                                        /* (before a save: the own values) */
 {
     for (int t = 0; t < NTRK; t++) { mix_back(t); for (int i = 0; i < GB_NPARAM; i++) S.trk[t].patch.p[i] = base[t][i]; Q.t[t].lock_step = -1; }
 }
@@ -540,7 +658,19 @@ static void click_block(int32_t *out)                   /* the metronome: a shor
         for (int c = 0; c < 2; c++) { int64_t y = (int64_t)out[2 * n + c] + (int32_t)x; out[2 * n + c] = (int32_t)(y > 8388607 ? 8388607 : y < -8388608 ? -8388608 : y); }
     }
 }
-static void job_voices(uint32_t arg) { (void)arg; snd_render_voices(&S, &busB, 1, 2); }
+#ifdef S3_RF_CORE
+#include "live_core.h"
+#else
+#define VOICE_MAIN(stage) ((void)0)
+#define VOICE_WORKER(block,phase) ((void)(block))
+#define VOICE_ARG 0
+#endif
+static void job_voices(uint32_t arg)
+{
+    VOICE_WORKER(arg,VW_RUN);
+    snd_render_voices(&S, &busB, 1, 2);
+    VOICE_WORKER(arg,VW_DONE);
+}
 /* ---------------------------------------------------------------- the device's settings (HOME held, SELECT) */
 /* as SLOOP's menu has them: SCREEN and LIGHTS (KNOB ACCEL; LIGHTS, KEYS, NOTES), AUDIO (SPEAKER LOWCUT, USB AUDIO, USB
  * RATE, FILTER RESO), SEQ and SYSTEM (DRUM PREVIEW, 2ND CORE, MIDI LEARN CLEAR, HARDWARE CALIBRATION). Kept with the
@@ -596,6 +726,12 @@ static void clock_out_block(void)
     }
 }
 static void record_now(int t);
+#ifdef S3_TRAIN
+#include "live_mix.inc"
+#endif
+#ifdef S3_WET
+#include "wet.inc"
+#endif
 __attribute__((noinline)) static void render_block(int32_t *out)
 {
     crumb.fx = (uint32_t)(S.pk.fx + 1); crumb.blocks = gb_blocks; crumb_at(W_SEQ);
@@ -609,8 +745,13 @@ __attribute__((noinline)) static void render_block(int32_t *out)
         /* at most twice the tempo (from the pulses' interval once known): a lag caught up, never a jump */
         uint64_t cap = MK.iv ? (uint64_t)blk_ticks * 2u * 65536u / MK.iv
                              : (uint64_t)(uint32_t)(Q.bpm * (24.0f / 60.0f) / rate_hz * (float)GB_BLOCK * 2.0f * 65536.0f);   /* (32 bits: no soft double here) */
+#ifdef S3_LIVE
+        live_bar_external(&lb, &Q, &MK, blk_t, cap);
+    } else live_bar_advance(&lb, &Q, GB_BLOCK);
+#else
         seq_advance_by(&Q, mclk_advance(&MK, blk_t, cap) * 16u);
     } else seq_advance(&Q, GB_BLOCK);
+#endif
     clock_out_block();
     roll_step();
     arp_step();
@@ -626,19 +767,63 @@ __attribute__((noinline)) static void render_block(int32_t *out)
         S.grid = g;
     } else S.grid = -1.0f;
     for (int t = 0; t < SEQ_NTRK && t < GB_NTRACK; t++) { int w = Q.swing + Q.t[t].swing; S.trk[t].swing = (uint8_t)(w > 100 ? 100 : w); }
+#ifdef S3_CAPTURE
+    int stems = capture_mode == CAP_STEMS;
+#endif
+    VOICE_MAIN(VC_PICK);
     crumb_at(W_VOICES);
-    if (two && hs[HS_CORE2] && cpu1_run(job_voices, 0)) {
+    gb_bus *other = 0;
+    if (two && hs[HS_CORE2] && (VOICE_MAIN(VC_SEND), cpu1_run(job_voices, VOICE_ARG))) {
+        VOICE_MAIN(VC_HALF);
         snd_render_voices(&S, &busA, 0, 2);
-        if (cpu1_wait(4000u) != 0) { cpu1_stop(); two = 0; c1_fail++; snd_render_voices(&S, &busB, 1, 2); }
-        crumb_at(W_MIX); snd_mix(&S, &busA, &busB, out);
+        VOICE_MAIN(VC_WAIT);
+        if (cpu1_wait(4000u) != 0) {
+            VOICE_MAIN(VC_STOP);
+            cpu1_stop(); two = 0; c1_fail++;
+            VOICE_MAIN(VC_RETRY);
+            snd_render_voices(&S, &busB, 1, 2);
+        }
+        other = &busB;
     } else {
+        VOICE_MAIN(two && hs[HS_CORE2] ? VC_BUSY : VC_SINGLE);
         snd_render_voices(&S, &busA, 0, 1);
-        crumb_at(W_MIX); snd_mix(&S, &busA, 0, out);
     }
+    VOICE_MAIN(VC_JOIN);
+#ifdef S3_CAPTURE
+    /* A first voice overwrites its entire strip. snd_mix copies the
+     * CPU1-only strips and may synthesize tails on otherwise idle strips.
+     * Clear absent inputs before that mix, never after it. */
+    if (stems) {
+        uint32_t live_strips = busA.live | (other ? other->live : 0u);
+        for (int t = 0; t < NTRK; t++) if (!(live_strips & (1u << t))) {
+            memset(busA.l[t], 0, sizeof busA.l[t]);
+            memset(busA.r[t], 0, sizeof busA.r[t]);
+        }
+    }
+#endif
+    crumb_at(W_MIX); snd_mix(&S, &busA, other, out);
     crumb_at(W_USB);
+#ifdef S3_LOSSLESS
+    /* Always join, even if EP0 stopped or reset the take during the mix. */
+    dry_join();
+#endif
+#ifdef S3_CAPTURE
+    if (stems) stem_audio(&busA);
+#endif
     click_block(out);
+#ifdef S3_CAPTURE
+    /* Same MASTER feed as UAC, before the DAC pad and speaker lowcut. */
+    if (capture_mode == CAP_BLE) capture_push(out);
+#endif
     if (S.usb_full) {                                    /* USB AUDIO: the output, or (FULL) the mix before MASTER */
+#ifdef S3_WET
+        /* All consumers of bus B, including the second core, have returned.
+         * UAC consumes these samples synchronously. Next block's first
+         * voice overwrites its entire strip before any accumulation. */
+        int32_t *u = live_work.run.full;
+#else
         static int32_t u[GB_BLOCK * 2];
+#endif
         for (int n = 0; n < GB_BLOCK; n++) { u[2 * n] = (int32_t)(S.usb_l[n] * 8388607.0f); u[2 * n + 1] = (int32_t)(S.usb_r[n] * 8388607.0f); }
         usb_audio_put(u, GB_BLOCK);
     } else usb_audio_put(out, GB_BLOCK);
@@ -657,6 +842,9 @@ __attribute__((noinline)) static void render_block(int32_t *out)
         }
         for (int i = 0; i < 4; i++) lc[i] = gb_flush(lc[i]);
     }
+#ifdef S3_TRAIN
+    if (live_on) train_audio(out);
+#endif
 }
 
 /* ---------------------------------------------------------------- a new project: SLOOP's power-on sounds, empty
@@ -666,6 +854,9 @@ COLD static void preset_extras(int t, int np);
 static uint8_t dm_mode;                                    /* (3.3.8) EDIT's white keys mute the drum sounds (EDIT + a black key) */
 COLD static void new_project(int with_loop)
 {
+#ifdef S3_SET
+    live_set_active = 0;
+#endif
     quiet_begin();
     dm_live = 0;                                           /* (the live mutes: a performance's, not the project's) */
     seq_init(&Q, rate_hz, 92.0f, &HIST);
@@ -1262,6 +1453,9 @@ COLD static void fill_view(ui_view *v)
     { uint32_t lt = Q.song_play ? 0 : seq_loop_ticks(&Q); v->bar = (uint16_t)((lt ? Q.tick % lt : Q.tick) / SEQ_BAR + 1u); }   /* (4.0.9, issues #1 #5: the bar loops with the loop) */
     v->beat = (uint8_t)(Q.tick / (4 * SEQ_TPS) % 4u + 1u);
     v->playing = (uint8_t)Q.playing; v->recording = (uint8_t)Q.recording; v->armed = (uint8_t)recording_armed;
+#ifdef S3_LIVE
+    if (live_page) { live_view(v); return; }
+#endif
     /* the status: REC, the song, the pattern and the one waiting for the bar */
     const seq_track *k = &Q.t[trk];
     if (ft_on) { put_s(v->status, "TAKE")[0] = 0; v->status_col = RGB(255, 80, 80); }
@@ -1535,6 +1729,9 @@ COLD static void fill_view(ui_view *v)
             tile(v, HK_OPEN, "OPEN", proj_used ? T_DIM : T_EMPTY, 0, 0);   /* (3.3.8: the project's keys work here too) */
             tile(v, HK_NEW, "NEW", T_DIM, 0, 0);
             tile(v, HK_SAVE, "SAVE", T_FRAME, 0, TRK_COL[trk]);
+#ifdef S3_LIVE
+            tile(v, HK_LIVE, "LIVE", live_on ? T_ON : T_FRAME, 0, RGB(45,220,180));
+#endif
             for (int i = 0; i < 4; i++) {
                 int r = HOME_ROW[home_sec][i];
                 if (r == -2) { char c[8]; *put_u(c, (uint32_t)ml_count()) = 0; knob(v, i, "MIDI LEARN CLEAR", ml_count() ? c : "NONE", -1, 0); continue; }
@@ -1812,6 +2009,8 @@ COLD static void fill_view(ui_view *v)
             knob(v, 0, "SAVE", "GO", -1, 0); knob(v, 1, "NEW", "GO", -1, 0); knob(v, 2, "LOAD", proj_used ? "GO" : "--", -1, 0); v->knob[3].label = 0;
 #ifdef S3_BLE
             knob(v, 3, "PHONE", "GO", -1, 0);
+#elif defined(S3_LIVE)
+            knob(v, 3, "LIVE", live_on ? "ON" : "GO", -1, 0);
 #endif
             put_s(v->page_name, "PROJECT 3/3")[0] = 0;
         } else if (pg == PG_TOOLS) {                             /* (4.0) SAVE > TOOLS: CLRSQ INIT NEW */
@@ -1867,14 +2066,33 @@ COLD static void fill_view(ui_view *v)
 }
 
 #define TILE_W 120
+#ifdef S3_CAPTURE
+#define TILE_H 8
+#else
 #define TILE_H 16
+#endif
 #define NTILES ((GFX_W / TILE_W) * (GFX_H / TILE_H))
+#ifdef S3_WET
+/* Reuse only when the previous DMA has finished (first check in ui_step).
+ * V is a stable snapshot, W is dead before rendering the first tile. */
+static union {
+    ui_view next;
+    uint16_t pixels[TILE_W * TILE_H];
+} ui_scratch __attribute__((aligned(4), section(".bootbss")));
+#define tilebuf ui_scratch.pixels
+#else
 static uint16_t tilebuf[TILE_W * TILE_H] __attribute__((aligned(4), section(".bootbss")));
+#endif
 static uint32_t tile_hash[NTILES];
 static uint8_t tile_sent[NTILES];
 static int tile_i = -1;
 static uint32_t t_pass, gen_drawn = 0xFFFFFFFFu;
+#ifdef S3_WET
+static ui_view V GB_LOWRAM;
+#define W ui_scratch.next
+#else
 static ui_view V GB_LOWRAM, W GB_LOWRAM;   /* (W: zeroed and filled each pass; V: copied from it before use) */
+#endif
 COLD static int vis_busy(void);
 _Static_assert(sizeof sbuf >= VIS_MEM, "the visualiser's memory in sbuf");
 /* the visualiser's picture: what the sound left for it, worked out in sbuf (lent: the editor's read starts again) */
@@ -1917,13 +2135,21 @@ COLD static int ui_step(void)
     for (int n = 0; n < 8 && tile_i < NTILES && (uint32_t)(time_ticks() - now) < 250u * lsb; n++) {
         int i = tile_i++, tx = (i % (GFX_W / TILE_W)) * TILE_W, ty = (i / (GFX_W / TILE_W)) * TILE_H;
         gfx_target(tilebuf, tx, ty, TILE_W, TILE_H);
-        TWP("ui_draw(tile)", ui_draw(&V)); audio_yield();
+#ifdef S3_LIVE
+        if (V.page == UI_LIVE) live_draw(&V);
+        else
+#endif
+        { TWP("ui_draw(tile)", ui_draw(&V)); }
+        audio_yield();
         uint32_t h = gfx_finish(tilebuf, TILE_W * TILE_H);
         if (!tile_sent[i] || h != tile_hash[i]) { tile_hash[i] = h; tile_sent[i] = 1; lcd_tile_start(tx, ty, TILE_W, TILE_H, tilebuf); break; }
     }
     if (tile_i >= NTILES) tile_i = -1;
     return 1;
 }
+#ifdef S3_WET
+#undef W
+#endif
 /* the screen drawn now, one whole pass (3.1.6: one, not "until nothing is new": the start's logo is new each pass,
  * and a pass sends 77 ms of tiles at 12 MHz, more than the 40 ms between passes: the start never went on) */
 COLD static void ui_flush(void)
@@ -1939,8 +2165,14 @@ COLD static void ui_flush(void)
  * project_part), each time from the project as it is; a save checks that what it wrote is what it began with */
 COLD static void proj_extra(project_extra *xp)
 {
+#ifndef S3_LIVE
     sound_from_base();
+#endif
     project_extra x; memset(&x, 0, sizeof x);
+#ifdef S3_LIVE
+    /* Read the stored timbre and sends without interrupting step locks. */
+    x.live_tag = PROJECT_LIVE_TAG; x.live_base = base; x.live_mix = mix_own; x.live_held = mix_held;
+#endif
     x.ps = &PS; x.keep = keep;                           /* (4.0: PS's current ones and keep: as last saved; the live sound: the header) */
     x.dly_div = (uint8_t)dly_div; x.fade = S.pk_fade;
     for (int t = 0; t < SEQ_NTRK; t++) { x.strum[t] = t < NTRK ? strum[t] : 0; x.vlead[t] = t < NTRK ? vlead[t] : 0; }
@@ -2044,6 +2276,9 @@ COLD static void load_project(int w)
     proj = 0; safe_hold = 0; proj_used = have ? 1u : 0u;
     project_extra x; memset(&x, 0, sizeof x); x.ps = &PS; x.keep = keep;
     if (have && project_load_from(&Q, &S, &x, proj_fetch, n, 0) == 0) {
+#ifdef S3_SET
+        live_set_active = 0;
+#endif
         load_after(&x);
         say("PROJECT OPENED");
     } else {                                                 /* none yet: a new project, as SLOOP's NEW */
@@ -2089,7 +2324,11 @@ COLD static void load_after(project_extra *xp)
             float g = 1.0f;                                 /* (its level: the preset's, or your sound's) */
             if (preset_of[t] != -1 && k >= UK_BASE) g = 1.0f;
             else if (preset_of[t] != -1 && k >= FB_BASE) g = FB_GAIN;
+#ifdef S3_SET
+            else if (preset_of[t] != -1 && k >= US_BASE) { uint16_t gain = us_gain(k - US_BASE); if (gain) g = (float)gain * 0.001f; }
+#else
             else if (preset_of[t] != -1 && k >= US_BASE) { us_sound u; if (us_bank() && us_get(sbuf, k - US_BASE, &u) && u.gain) g = (float)u.gain * 0.001f; }
+#endif
             else if (preset_of[t] != -1) g = preset_gain(k);
             S.trk[t].patch.gain = g;
         }
@@ -2100,6 +2339,10 @@ COLD static void load_after(project_extra *xp)
             PS.cur[t] = (uint8_t)cur;
             if (!x.keep_got[t]) keep[t] = Q.t[t].pat[cur];   /* (an older project: as it is) */
         }
+#ifdef S3_LIVE
+        live_saved_bpm = Q.bpm;
+        if (live_loading) return; /* measure after the first loop resumes */
+#endif
         saved_len = proj_measure(&saved_crc);                /* what it is now, to know when it changes */
     }
 }
@@ -2127,6 +2370,9 @@ COLD static void save_project(int shown)
     if (rb) { if (shown) say_bad("SAVE: ERROR"); return; }
     save_at_stop = 0;
     saving = 1; saving_shown = shown; saving_snd = 0; saved_crc = crc; saved_len = n; saving_len = n;
+#ifdef S3_LIVE
+    live_saved_bpm = Q.bpm;
+#endif
 }
 /* the save asks for the project's next part (store_step 3): made into sbuf from the project as it is now */
 COLD static void proj_feed(void)
@@ -2377,12 +2623,20 @@ COLD static void transport(int on)                       /* PLAY, and the clock 
 {
     if (on) {
         if (Q.playing) return;
+#ifdef S3_LIVE
+        /* A receive started at STOP may require sector erases. A MIDI
+         * START cannot turn those into erases during playback. */
+        if (live_busy() && (live.phase == LIVE_READING || live.phase == LIVE_RECEIVING)) return;
+#endif
         seq_play(&Q, 1);
         if (recording_armed) { seq_record(&Q, 1, trk); recording_armed = 0; }
         mclk_start(&MK);                             /* (following a clock: from its next pulse, the downbeat) */
     } else {
         if (!Q.playing) return;
         seq_play(&Q, 0); recording_armed = 0;
+#ifdef S3_LIVE
+        live_bar_stopped(&lb);
+#endif
     }
 }
 static void step_write(int st, int on);
@@ -2398,19 +2652,34 @@ static midi_parser mp_usb, mp_trs;
 /* ---------------------------------------------------------------- the web editor (app/edproto.h) */
 static uint8_t ed_rx[600];                                  /* a SysEx from USB, whole */
 static uint8_t ed_raw[620];                                 /* a request unpacked, then its answer's bytes */
-static uint8_t ed_tx[1400]; static uint32_t ed_tx_n, ed_tx_at;   /* the answers going out (a frame at a time) */
+#ifdef S3_CAPTURE
+/* A single reply in flight. Keep room for all of ed_raw packed by ed_frame. */
+static uint8_t ed_tx[6u + (sizeof ed_raw * 8u + 6u) / 7u];
+#else
+static uint8_t ed_tx[1400];
+#endif
+static uint32_t ed_tx_n, ed_tx_at;   /* the answers going out (a frame at a time) */
 static struct { uint8_t on, kind, slot, fill; uint32_t total, got, st_n[2]; } ed_wr;   /* a file coming in (into sbuf; 3.3.5: a project
                                                                                           * through sbuf's two halves, to the flash as it comes) */
 static struct { uint8_t ok, kind, slot; uint32_t len, crc, lo, wn, at; } ed_rd;   /* the file being read (sbuf holds its bytes [lo, lo + wn);
                                                                                       3.3.5: the saved project read from the flash at at) */
+#ifdef S3_LIVE
+/* The editor retries BUSY if both buffers are occupied. */
+#define ED_HALF (sizeof sbuf / 2u)
+#define ED_STRIDE ED_HALF
+_Static_assert(sizeof sbuf >= 8192u + 480u, "two sample sectors and header");
+_Static_assert((ED_HALF % 256u) == 0 && ED_HALF >= sizeof ed_rx, "two page-aligned project buffers");
+#else
 #define ED_HALF 5888u                                       /* (a half of sbuf for an incoming project: 23 pages; the second at 6144) */
+#define ED_STRIDE 6144u
+#endif
 /* (3.3.5) an incoming project: the half filled given to the store once it has written the one before */
 COLD static void ed_proj_pump(void)
 {
     if (!(ed_wr.on && ed_wr.kind == 0) || !store_proj_wants()) return;
     int f = ed_wr.fill;
     if (!ed_wr.st_n[f]) return;
-    store_proj_give(sbuf + (uint32_t)f * 6144u, ed_wr.st_n[f]);
+    store_proj_give(sbuf + (uint32_t)f * ED_STRIDE, ed_wr.st_n[f]);
     ed_wr.st_n[1 - f] = 0; ed_wr.fill = (uint8_t)(1 - f);
 }
 static int ed_save_slot = -1;                               /* a project written by the editor: opened once saved */
@@ -2439,7 +2708,17 @@ static const uint32_t SLOT_AT[SMP_NUSR] = { 0xA0000u, 0xB4000u, 0xC8000u, 0xE700
 static struct { uint8_t on, k, cur, phase, buf, flushing; uint32_t got, crc, half; } ed_sm;   /* phase: 1 END's last data, 2 its header */
 static uint8_t ed_rep[24]; static uint32_t ed_rep_n; static int ed_rep_cmd;   /* the answer sent once the flash is done */
 static struct { uint8_t on, which, phase; uint32_t total, got; } ed_bk;   /* an FM6 bank or SYN kits image being written (phase 1: its sector) */
-COLD static int sbuf_held(void) { return ed_wr.on || ed_sm.on || ed_bk.on || ed_bk.phase; }
+COLD static int editor_held(void) { return ed_wr.on || ed_sm.on || ed_bk.on || ed_bk.phase; }
+COLD static int sbuf_held(void)
+{
+#ifdef S3_CAPTURE
+    if (capture_mode) return 1;
+#endif
+#ifdef S3_LIVE
+    if (live_busy() && !live_loading) return 1;
+#endif
+    return editor_held();
+}
 static uint32_t ed_t_last;           /* (3.1.1) the editor's last request: a transfer left 10 s without one is dropped */
 COLD static void sbuf_used(void) { ed_rd.ok = 0; }
 /* sbuf needed elsewhere: a save, the editor's transfer, its read of a file (2 s since its last request) */
@@ -2643,6 +2922,11 @@ COLD static void midi_in(const midi_msg *m, uint32_t now)
     }
     if (m->st >= 0xF0) return;
     int ch = m->st & 15, ty = m->st & 0xF0;
+#ifdef S3_LIVE
+    /* The performance notes and clock keep running. Freeze only controls
+     * which could edit the snapshot after INFO or impersonate local SAVE. */
+    if (live_busy() && (ty == 0xC0 || (ty == 0xB0 && m->d1 < 120 && m->d1 != 64))) return;
+#endif
     if (m_rmch && ch == m_rmch - 1 && ty == 0xB0 && m->d1 >= 102 && m->d1 < 116) { remote_cc(m->d1 - 102, m->d2); return; }
     if (m_fxch && ch == m_fxch - 1 && (ty == 0x90 || ty == 0x80)) { midi_fx(m->d1, ty == 0x90 && m->d2); return; }
     if (ty == 0xB0 && m->d1 == 0) { ch_bank[ch] = m->d2; return; }
@@ -2688,6 +2972,12 @@ COLD static void ed_request(void)
     ed_pending = 0;
     if (cmd < 0) return;
     ed_t_last = time_ticks();
+#ifdef S3_LIVE
+#ifdef S3_CAPTURE
+    if (capture_mode && cmd != ED_INFO) { ed_err(ED_ERR_BUSY); return; }
+#endif
+    if (live_busy() && cmd != ED_INFO) { ed_err(ED_ERR_BUSY); return; }
+#endif
     uint8_t *r = ed_raw;
     switch (cmd) {
     case ED_INFO: {
@@ -2789,7 +3079,7 @@ COLD static void ed_request(void)
         if (ed_wr.kind == 0) {                               /* (3.3.5) into the half being filled; both full: again later */
             ed_proj_pump();
             if (ed_wr.st_n[ed_wr.fill] + m > ED_HALF) { ed_err(ED_ERR_BUSY); return; }
-            memcpy(sbuf + (uint32_t)ed_wr.fill * 6144u + ed_wr.st_n[ed_wr.fill], r + 4, m); ed_wr.st_n[ed_wr.fill] += m; ed_wr.got += m;
+            memcpy(sbuf + (uint32_t)ed_wr.fill * ED_STRIDE + ed_wr.st_n[ed_wr.fill], r + 4, m); ed_wr.st_n[ed_wr.fill] += m; ed_wr.got += m;
             ed_proj_pump();
             ed_w32(r + 4, ed_wr.got); ed_send(cmd, 8); return;
         }
@@ -3289,6 +3579,19 @@ COLD static void leds(void)
     /* HOME > LIGHTS: for playing in the dark, every button glows, the keys too as KEYS says, at the LIGHTS level (the
      * part of a column's 40 us they are lit: led_dwell); NOTES: a synth track's sounding notes light their keys */
     if (hs[HS_NOTES] && !is_drum(trk)) for (int k = 0; k < 27; k++) if (key_nn[k]) led_(14 + k, 1);
+#ifdef S3_TRAIN
+    /* Overlay only on the playing keyboard, never on the editing layers.
+     * No synthetic input, MIDI, note callback, write or transport change. */
+    if (live_on && !live_page && train_active() && !lay() && !Q.recording && !recording_armed) {
+        uint32_t now_mask, next_mask; uint8_t shift;
+        train_lights(&now_mask,&next_mask,&shift);
+        for (unsigned k=0; k<27; k++) {
+            uint32_t bit = 1u << k;
+            if ((now_mask | next_mask) & bit) panel_level(14+k,(now_mask & bit) ? 4 : 2);
+        }
+        if (shift) panel_level(shift == 1 ? BTN_OCT_DOWN : BTN_OCT_UP,4);
+    }
+#endif
     static const uint8_t GLOW[4] = { 5, 3, 6, 12 };
     glow_us = GLOW[hs[HS_LIGHTS] & 3]; panel_glow_us(glow_us);
     if (hs[HS_LIGHTS]) {
@@ -3427,6 +3730,9 @@ COLD static void home_do(int w)
     uint32_t now = time_ticks(), dt = now - home_arm_t; int again = home_arm == w + 1 && dt < 3000000u * lsb;
     if (home_arm == w + 1 && dt < 300000u * lsb) return;   /* (a knob's turn: its next clicks are not the second ask) */
     home_arm = 0;
+#ifdef S3_LIVE
+    if (w == HK_LIVE) { live_open(again); return; }
+#endif
 #ifdef S3_BLE
     if (w == HK_PHONE) {
         if (Q.playing || vis_busy() || store_erasing() || fav_dirty) { say_bad("STOP/WAIT"); return; }
@@ -3447,7 +3753,11 @@ COLD static void home_do(int w)
     if (w == HK_OPEN) {                              /* OPEN: the saved one again (what changed since: lost, asked twice) */
         if (!proj_used) { say_bad("NOTHING SAVED YET"); return; }
         uint32_t crc, n = proj_measure(&crc);
-        if (!safe_hold && (crc != saved_crc || n != saved_len) && !again) { home_arm = HK_OPEN + 1; home_arm_t = now; say_imp("AGAIN: CHANGES LOST"); return; }
+        if (!safe_hold && (crc != saved_crc || n != saved_len
+#ifdef S3_SET
+                           || live_set_active
+#endif
+                          ) && !again) { home_arm = HK_OPEN + 1; home_arm_t = now; say_imp("AGAIN: CHANGES LOST"); return; }
         load_project(0); return;
     }
     if (!again) { home_arm = HK_NEW + 1; home_arm_t = now; say_imp("AGAIN FOR A NEW ONE"); return; }   /* NEW */
@@ -3456,7 +3766,17 @@ COLD static void home_do(int w)
 COLD static void keys(void)
 {
     uint32_t rel, pr = panel_key_edges(&rel);
+#ifdef S3_TRAIN
+    /* Only the hardware scan. Never grade editor keys, MIDI or playback. */
+    if (live_on && (pr | rel) && train_active()) train_edges(pr,rel);
+#endif
     pr |= ek_pr; rel |= ek_rel; ek_pr = ek_rel = 0;
+#ifdef S3_LIVE
+    if (live_page || live_release) {
+        for (int k = 0; k < 27; k++) if (rel & (1u << k)) { key_off(k, 0); roll[k].on = 0; }
+        return;
+    }
+#endif
     pat_tick(rel);
     if (pr | rel) t_input = time_ticks();
     uint32_t L = lay();
@@ -3521,6 +3841,9 @@ COLD static void keys(void)
         }
         if (L & (1u << BTN_HOME)) {                          /* PROJECT (3.3.5: one) */
             layer_used = 1;
+#ifdef S3_LIVE
+            if (w == HK_LIVE) { home_key_used = 1; home_do(w); continue; }
+#endif
             if (w != HK_OPEN && w != HK_NEW && w != HK_SAVE) continue;
             home_key_used = 1; home_do(w);
             continue;
@@ -3657,6 +3980,18 @@ COLD static void open_page(int b)
 COLD static void buttons(void)
 {
     uint32_t rel, pr = panel_button_edges(&rel);
+#ifdef S3_LIVE
+    if (live_page || live_release) {
+        /* Do not accept editor or MIDI-remote button edges as physical consent.
+         * Eat the matching release too, especially HOME and SAVE. */
+        rm_pr = rm_rel = eb_pr = eb_rel = 0;
+        held_btn = 0;
+        if (pr | rel) t_input = time_ticks();
+        if (live_page) live_controls(pr);
+        else if (!panel_buttons() && !panel_keys()) live_release = 0;
+        return;
+    }
+#endif
     pr |= rm_pr | eb_pr; rel |= rm_rel | eb_rel; rm_pr = rm_rel = eb_pr = eb_rel = 0;   /* (REMOTE: the buttons over MIDI; the editor's) */
     if (!m_rmch) rm_held = 0;
     if (pr | rel) t_input = time_ticks();
@@ -4040,6 +4375,12 @@ COLD static void encoders(void)
     for (int e = 0; e < 7; e++) {
         int d = panel_enc_take(e) + ee[e]; ee[e] = 0;
         if (!d) continue;
+#ifdef S3_LIVE
+        if (live_page || live_release) {
+            if (live_page && e == ENC_SELECT) { t_input = time_ticks(); live_input(d, 0, 0, 0); }
+            continue;
+        }
+#endif
         /* the acceleration: a fast turn goes further (lists and names stay one a click) */
         static uint32_t t_enc[7];
         uint32_t tn = time_ticks(), us = (tn - t_enc[e]) / lsb; t_enc[e] = tn;
@@ -4536,6 +4877,8 @@ COLD static void encoders(void)
         if (pg == PG_PROJ) {                                      /* (4.0.4) SAVE > PROJECT: SAVE NEW LOAD */
 #ifdef S3_BLE
             if (kn == 3 && d > 0) home_do(HK_PHONE);
+#elif defined(S3_LIVE)
+            if (kn == 3 && d > 0) home_do(HK_LIVE);
 #endif
             if (kn >= 0 && kn < 3 && d > 0) home_do(kn == 0 ? HK_SAVE : kn == 1 ? HK_NEW : HK_OPEN);
             continue;
@@ -4552,7 +4895,14 @@ COLD static void encoders(void)
 
 /* the interface's round (the panel read): from the flash window (COLD), never while a save has it off */
 /* the timer's interrupt, 4000 times a second (3.3): a column of the panel each time, the USB port every other */
-static void tick(void) { static uint8_t odd; panel_tick(); if ((odd ^= 1u)) usb_tick(); }
+static void tick(void)
+{
+    static uint8_t odd;
+    BT_TICK(1);
+    panel_tick();
+    if ((odd ^= 1u)) { BT_TICK(2); usb_tick(); }
+    BT_TICK(3);
+}
 static uint32_t t_ui;                       /* the last pass of the panel and the screen (3.3) */
 static uint32_t t_pot, t_stat, t_autosave, ld_sum, ld_halves, ld_peak;
 COLD __attribute__((noinline)) static void ui_round(void)
@@ -4578,7 +4928,11 @@ COLD __attribute__((noinline)) static void ui_round(void)
         if (ft_us() > 24000000u) ft_close();
         else if ((uint32_t)(now - ft_said) > 400000u * lsb) { ft_said = now; }   /* (4.0: the REC screen shows the take; ft_say no longer called) */
     }
-    if (save_soon && !saving && (uint32_t)(now - t_save_soon) > 1600000u * lsb) { save_soon = 0; TWP("save_project(1)", save_project(1)); }
+    if (save_soon && !saving &&
+#ifdef S3_CAPTURE
+        !capture_mode &&
+#endif
+        (uint32_t)(now - t_save_soon) > 1600000u * lsb) { save_soon = 0; TWP("save_project(1)", save_project(1)); }
     if (save_at_stop && !Q.playing && !saving && !sbuf_held()) { int sh = save_at_stop == 2; save_at_stop = 0; save_nocommit = 1; save_project(sh); }   /* (3.4.3: stopped: now) */   /* (SAVE + a key) */
     if (fav_dirty && !saving && !Q.playing && flash_ok && !sbuf_held() && (uint32_t)(now - fav_t) > 1200000u * lsb) { fav_dirty = 0; fav_save(); }   /* (3.2: your favourites, once they rest; 3.4.0: stopped, as the autosave: its erase would cut the sound) */
     /* an editor's transfer left halfway (the page closed, the cable out): dropped, sbuf free again (3.1.1) */
@@ -4614,6 +4968,15 @@ COLD __attribute__((noinline)) static void ui_round(void)
         if (c1_fail) { c1_fail = 0; say_bad("CORE 2: FAILED"); }
     }
     panel_dark(); audio_yield();
+#ifdef S3_CAPTURE
+    /* 8-row tiles require twice as many draw calls. Keep two DMA halves
+     * plus a small margin for the bar handoff. Skip just the next LCD
+     * tile, after keys, MIDI, LEDs and audio have already been serviced.
+     * Recheck each round, even if audio_yield just reached the bar. */
+    if (live.phase == LIVE_ARMED &&
+        (lb.left == LIVE_BAR_HOLD ||
+         lb.left <= (uint32_t)(Q.bpm * (65536.0f * 4 * SEQ_TPS * 0.0125f / 60.0f)))) return;
+#endif
     TWP("ui_step", ui_step());
 }
 
@@ -4645,9 +5008,34 @@ static void boot_window(int n)
  * settings, the sounds of SLOOP 2.8 kept */
 /* the store's flash: kept as a pointer (app/store.c) and read during saves, the window off: in RAM */
 static const store_flash SF RAMCONST = { flash_read, flash_erase_start, flash_program_start, flash_busy };
+#ifdef S3_RF_SOLO
+#define RF_FLASH_STAGE W_HANDOFF
+#else
+#define RF_FLASH_STAGE W_BT_READY
+#endif
 /* (in RAM: an erase or a write keeps the flash window off until it is done; these return with it back on) */
-__attribute__((noinline)) static void ram_erase(uint32_t a) { flash_wait_idle(); if (!flash_erase_start(a)) flash_wait_idle(); }
-__attribute__((noinline)) static int ram_store_run(void) { int r; while ((r = store_step()) == 1) { } flash_wait_idle(); return r; }
+__attribute__((noinline)) static void ram_erase(uint32_t a) {
+    flash_wait_idle();
+    if (!flash_erase_start(a)) flash_wait_idle();
+#ifdef S3_RF_BOOT
+    if (crumb.where==RF_FLASH_STAGE) sys_wdt_feed();
+#endif
+}
+__attribute__((noinline)) static int ram_store_run(void) {
+    int r;
+    while ((r = store_step()) == 1) {
+#ifdef S3_RF_BOOT
+        /* Legacy migration can span several sector erases. Refresh the
+         * early watchdog only after a bounded flash operation returned. */
+        if (crumb.where==RF_FLASH_STAGE && !flash_xip_on()) {
+            flash_wait_idle();
+            sys_wdt_feed();
+        }
+#endif
+    }
+    flash_wait_idle();
+    return r;
+}
 /* (3.3.5) the project saved now, at the start: its parts made between the flash's operations (the window back on) */
 COLD static int save_now(void)
 {
@@ -4660,29 +5048,41 @@ COLD static int save_now(void)
         proj_feed();
     }
 }
+#ifdef S3_RF_BREAK
+#include "live_break.h"
+#endif
 COLD __attribute__((noinline)) static void boot_flash(void)
 {
+    BT_STEP(10);
     /* the projects: SPI0 taken from the flash window (we run from RAM), the last project back */
-    smp_bank_set((const uint8_t *)(uintptr_t)(FLASH_WIN + 0x45400u));   /* the sample bank (flash 0x49400 since 3.4.2, tools/mkfw.py BANK_AT), checked once */
+#ifdef S3_RF_BREAK
+    /* Re-registering the bank here would invalidate the completed BREAK table. */
+    if (pair_mark != PAIR_MAGIC)
+#endif
+        smp_bank_set((const uint8_t *)(uintptr_t)(FLASH_WIN + 0x45400u));   /* the sample bank (flash 0x49400 since 3.4.2, tools/mkfw.py BANK_AT), checked once */
     BOOT_STEP(8);
+    BT_STEP(11);
     flash_ok = flash_open() == 0;
     if (flash_ok) {
+        BT_STEP(12);
         store_init(&SF);
         BOOT_STEP(9);
+        BT_STEP(13);
         {                                                 /* your sounds: ours, else SLOOP 2.8's user presets (once); first (3.1.2):
                                                            * a project's tracks on one of them are known as such when it loads */
-            int n = store_sounds_load(sbuf, sizeof sbuf);
-            if (n != US_FILE && (n == US_LEN || n == US_FILE_FV || us_from_sloop(flash_read, sbuf + 4096, sbuf) >= 0)) {   /* (a bank without favourites or theme: SLOOP's, once) */
+            int n = store_sounds_load(boot_sbuf, sizeof boot_sbuf);
+            if (n != US_FILE && (n == US_LEN || n == US_FILE_FV || us_from_sloop(flash_read, boot_sbuf + 4096, boot_sbuf) >= 0)) {   /* (a bank without favourites or theme: SLOOP's, once) */
                 int had = n == US_FILE_FV;
-                us_from_bytes(sbuf, had ? n : US_LEN);        /* (the places used: the favourites check them) */
-                if (!had) sloop_favs(flash_read, sbuf + 8000, us_fav);   /* its favourites */
-                sloop_theme(flash_read, sbuf + 8000, us_theme);         /* its colour theme */
-                us_fav_put(sbuf);
-                if (!store_sounds_begin(sbuf, US_FILE)) { int r = ram_store_run(); n = r == 2 ? US_FILE : -1; }
+                us_from_bytes(boot_sbuf, had ? n : US_LEN);        /* (the places used: the favourites check them) */
+                if (!had) sloop_favs(flash_read, boot_sbuf + 8000, us_fav);   /* its favourites */
+                sloop_theme(flash_read, boot_sbuf + 8000, us_theme);         /* its colour theme */
+                us_fav_put(boot_sbuf);
+                if (!store_sounds_begin(boot_sbuf, US_FILE)) { int r = ram_store_run(); n = r == 2 ? US_FILE : -1; }
             }
-            us_from_bytes(sbuf, US_LEN_OK(n) ? n : 0);
+            us_from_bytes(boot_sbuf, US_LEN_OK(n) ? n : 0);
             color_apply();                                /* (your theme, if it is the one chosen) */
         }
+        BT_STEP(14);
         {   /* SLOOP 2.8's staging area (flash 0xE0000-0xE4FFF: the update loader that installed us, its request): left
              * over, the boot code could run it again one day. Erased when not blank (no data of ours is there) */
             static uint32_t a[2], r[2];
@@ -4690,16 +5090,19 @@ COLD __attribute__((noinline)) static void boot_flash(void)
                 for (uint32_t s = 0xE4000u + 0x1000u; s > 0xE0000u; s -= 0x1000u) ram_erase(s - 0x1000u);
         }
         BOOT_STEP(10);
+        BT_STEP(15);
         proj_used = store_proj_find(0, 0, 0) == 0 ? 1u : 0u;
         if (!proj_used && !safe_start) {                  /* (3.3.5) one project: the newest of the 8 places of 3.0 to 3.3.4, once */
-            int old = store_old_latest(), n = old >= 0 ? store_old_load(old, sbuf, sizeof sbuf) : -1;
+            BT_STEP(16);
+            int old = store_old_latest(), n = old >= 0 ? store_old_load(old, boot_sbuf, sizeof boot_sbuf) : -1;
             project_extra x; memset(&x, 0, sizeof x); x.ps = &PS; x.keep = keep;
-            if (n > 0 && project_load(&Q, &S, &x, sbuf, (uint32_t)n) == 0) {
+            if (n > 0 && project_load(&Q, &S, &x, boot_sbuf, (uint32_t)n) == 0) {
                 load_after(&x);
                 if (save_now() == 2) { static char m[40]; char *p = put_s(m, "ONE PROJECT NOW: YOUR PROJECT "); p = put_u(p, (uint32_t)old + 1); *p = 0; boot_msg = m; }
             }
         }
         if (!proj_used && !safe_start) {                  /* SLOOP 2.8's (never written by SLOOP 3): the project */
+            BT_STEP(17);
             uint8_t *b = (uint8_t *)fxmem;                /* (the delay's memory: free until the sound starts) */
             const uint8_t *secs[4]; int have = 0;
             for (int i = 0; i < 4; i++) { secs[i] = sloop_read(flash_read, 1 + i, b + (uint32_t)i * SLOOP_PROJ_LEN) ? b + (uint32_t)i * SLOOP_PROJ_LEN : 0; have |= secs[i] != 0; }
@@ -4739,16 +5142,24 @@ COLD __attribute__((noinline)) static void boot_flash(void)
             memset(fxmem, 0, sizeof fxmem);
         }
         BOOT_STEP(11);
+        BT_STEP(18);
         if (!safe_start && proj_used) load_project(0);
         if (safe_start && proj_used) safe_hold = 1;       /* (the empty project never over yours: saved only when asked twice, HOME) */
         BOOT_STEP(12);
+        BT_STEP(19);
         flash_plain_from(0x93000u);                       /* SLOOP's data, in clear through the window: its user slots */
         for (int k = 0; k < SMP_NUSR; k++) {
             static const uint32_t AT[SMP_NUSR] = { 0xA0000u, 0xB4000u, 0xC8000u, 0xE7000u };
             smp_user_scan(k, (const uint8_t *)(uintptr_t)(FLASH_WIN + AT[k] - 0x4000u));
         }
-        slice_scan_all();                                 /* (SLICE's tables: BREAK, the user slots; before the sound) */
+        BT_STEP(20);
+#ifdef S3_RF_BREAK
+        if (pair_mark == PAIR_MAGIC) bt_scan_slices();    /* only USR1..4 remain */
+        else
+#endif
+            slice_scan_all();                             /* normal startup */
         BOOT_STEP(13);
+        BT_STEP(21);
         {                                                 /* SYN1..SYN4: SLOOP's (else as SLOOP starts them); its MIDI */
             int n = sloop_obj(flash_read, 0, sbuf, 3840u);
             if (n > 0 && sloop_synkits(sbuf, n, gb_dsyn, gb_dsyn_crush)) syn_src = 1;
@@ -4766,6 +5177,7 @@ COLD __attribute__((noinline)) static void boot_flash(void)
                 fm6_src = 1;
             }
         }
+        BT_STEP(22);
         {                                                 /* yours, once saved from the editor (app/xbank.h): over SLOOP 2.8's */
             uint32_t u;
             if (!flash_read(XB_SYN_AT, sbuf, XB_SYN_LEN) && !xb_check(sbuf, XB_SYN_LEN, 0, 0)) {
@@ -4776,6 +5188,7 @@ COLD __attribute__((noinline)) static void boot_flash(void)
         }
         BOOT_STEP(14);
         BOOT_STEP(15);
+        BT_STEP(23);
         sloop_set ss;                                     /* none of ours yet: SLOOP 2.8's menu and calibration */
         if (!home_had && sloop_settings(flash_read, sbuf, &ss)) {
             hs[HS_LOWCUT] = ss.lowcut; hs[HS_LIGHTS] = ss.lights; hs[HS_KEYS] = ss.keys; hs[HS_NOTES] = ss.notes;
@@ -4792,9 +5205,81 @@ COLD __attribute__((noinline)) static void boot_flash(void)
 COLD static void crumb_report(void)
 {
     crash_msg[0] = 0;
-    if (crumb.magic == CRUMB_MAGIC && crumb.blocks > 0u && crumb.where < W_N && crumb.fx <= (uint32_t)PK_N) {      /* the last run stopped without a power-off */
-        static const char *const WN[W_N] = { "?", "MIDI", "SEQ", "VOICES", "MIX/FX", "USB", "SAVE", "FLASH", "SCREEN" };
+    if (crumb.magic == CRUMB_MAGIC && (crumb.blocks > 0u
+#ifdef S3_RF_CORE
+        || crumb.where == W_VOICES  /* block zero is already a real render */
+#endif
+#ifdef S3_RF_GATE
+        || pair_mark == PAIR_MAGIC
+#endif
+#ifdef S3_RF_BOOT
+        || crumb.where >= W_BT_CRC  /* no blocks before audio_start */
+#endif
+        ) && crumb.where < W_N && crumb.fx <= (uint32_t)PK_N) {      /* the last run stopped without a power-off */
+        static const char *const WN[W_N] = { "?", "MIDI", "SEQ", "VOICES", "MIX/FX", "USB", "SAVE", "FLASH", "SCREEN"
+#ifdef S3_LIVE
+            , "BT MUTE", "BT CRC"
+#ifdef S3_RF_BREAK
+            , "BREAK"
+#endif
+            , "BT", "BT READY"
+#ifdef S3_RF_BOOT
+            , "BT EVENT", "BT AUDIO"
+#ifdef S3_RF_GATE
+            , "PAIR", "START", "LOOP", "LIVE", "POLL"
+#endif
+#endif
+#endif
+        };
+#ifdef S3_RF_GATE
+        if (pair_mark == PAIR_MAGIC
+#ifdef S3_RF_BREAK
+            || crumb.where == W_BT_BREAK
+#endif
+        ) {
+            /* Fit the cause and stage on the fault screen even when the
+             * previous run was cut short in the very first MIDI poll. */
+            const char *hex = "0123456789ABCDEF";
+            uint32_t r = sys_reset_bits(), irq = live_irq_trace();
+            char *p = crash_msg;
+            *p++ = 'R'; *p++ = hex[(r>>4)&15]; *p++ = hex[r&15]; *p++ = ' ';
+#ifdef S3_RF_BREAK
+            if (crumb.where == W_BT_BREAK) { *put_s(p,"BREAK")=0; return; }
+#endif
+#ifdef S3_RF_STAGES
+            if ((crumb.where==W_HANDOFF || crumb.where==W_BT_AUDIO) && bt_stage && bt_stage<=34) {
+                *p++ = 'S';
+                p = put_u(p, bt_stage);
+                *p++ = "-PUK"[bt_tick & 3u];
+            } else
+#endif
+                p = put_s(p, WN[crumb.where]);
+            *p++ = ' ';
+#ifdef S3_RF_SOLO
+            *p++ = "IXEACDFT"[(irq>>16)&7];
+#else
+            *p++ = "IXE?"[(irq>>16)&3];
+#endif
+            p = put_u(p, irq&65535u); *p++ = 'B';
+            *put_u(p, crumb.blocks & 65535u) = 0;
+            return;
+        }
+#endif
         char *p = put_s(crash_msg, (sys_reset_bits() & 4u) ? "FROZE IN " : "RESTART IN "); p = put_s(p, WN[crumb.where]);   /* (3.3.3: the watchdog's restart: it had stopped answering) */
+#ifdef S3_RF_CORE
+        if (crumb.where==W_VOICES) {
+            *p++=' ';
+            p=bt_core_text(p);
+        }
+#endif
+#if defined(S3_LIVE) && !defined(HOST)
+        if (crumb.where == W_BT_START) {
+            uint32_t code = live_radio_boot_trace();
+            p = put_u(put_s(p, " "), (code >> 16) & 255u);
+            p = put_u(put_s(p, "."), code & 255u);
+            p = put_u(put_s(p, "."), code >> 24);
+        } else
+#endif
         if (crumb.fx >= 1u && crumb.fx <= (uint32_t)PK_N) { p = put_s(p, " · "); p = put_s(p, PK_NAME[crumb.fx - 1u]); }
         uint32_t sec = crumb.blocks / 689u;               /* (689 blocks of 64 a second at 44.1 kHz) */
         p = put_s(p, " · "); p = sec < 120u ? put_s(put_u(p, sec), " S") : put_s(put_u(p, sec / 60u), " MIN");
@@ -4805,6 +5290,9 @@ COLD static void crumb_report(void)
         *p = 0;
     }
 }
+#ifdef S3_RF_BOOT
+#include "live_rf_boot.h"
+#endif
 /* the start, up to the sound on: from the flash window (3.3.3: the slot's room; nothing here runs with it off) */
 COLD __attribute__((noinline)) static void start(uint32_t arg)
 {
@@ -4820,8 +5308,49 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
     int phone_requested = crumb.magic == PHONE_MAGIC;
 #endif
     crumb_report();                                       /* (the last run, if a restart ended it) */
+#ifdef S3_RF_BOOT
+    if (rf_failed_reset(sys_reset_bits())) {
+        /* Retain the zero-block failure if even the display hangs. */
+        lcd_init(); panel_init();
+        rf_halt(crash_msg);
+    }
+#ifdef S3_RF_GATE
+#ifdef S3_RF_BREAK
+    bt_diag.valid = bt_diag.scan = 0;
+#endif
+#ifdef S3_RF_CORE
+    /* Only reset the worker mark while CPU1 is inactive, after reporting. */
+    bt_core.main = bt_core.worker = bt_core.held = 0;
+#endif
+    pair_mark = 0;
+    BT_STEP(0);
+    BT_TICK(0);
+#endif
+#endif
     crumb.magic = CRUMB_MAGIC; crumb.fx = 0; crumb.blocks = 0; crumb.load = 1000u; crumb.voices = 100u; crumb_at(W_NONE);
-#ifdef BOOT_DIAG
+#ifdef S3_RF_BOOT
+    lcd_init();
+    panel_init();
+    int bt = rf_power_on(arg);
+#ifdef S3_RF_SOLO
+    uint32_t pair_gen=0;
+    if (bt) {
+        rf_advertise();
+        pair_gen=rf_pair_gate();
+        sys_wdt_feed();
+    }
+#endif
+    BT_STEP(1);
+#if defined(S3_RF_CORE) && !defined(S3_RF_CORE_DUAL)
+    /* rf_power_on has already stopped CPU1 under CLI on the BT path.
+     * Keep it held for this boot, even after EDIT OFF. Do not persist
+     * a different HS_CORE2 preference in the user's project. */
+    bt_core.held = (uint32_t)bt;
+    int c1 = bt ? -1 : cpu1_start();
+#else
+    int c1 = cpu1_start();
+#endif
+#elif defined(BOOT_DIAG)
     lcd_init();
     BOOT_STEP(1);
     int c1 = cpu1_start();
@@ -4831,25 +5360,39 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
     int c1 = cpu1_start();                                /* first, before any other work */
     lcd_init();
 #endif
+#ifndef S3_RF_BOOT
     panel_init();
+#endif
+    BT_STEP(2);
     adc_init();
+    BT_STEP(3);
     keys_map();
     BOOT_STEP(5);
+    BT_STEP(4);
     if (c1 == 0 && cpu1_core_id() == 1u) two = 1;
     for (int k = 0; k < FM6_NBANK; k++) fb_nm[k][0] = 0;
+    BT_STEP(5);
     snd_init(&S, fxmem, pmem); S.mix_gain = 2.0f;   /* (3.4.2, issue #16: 6 dB up before the limiter) */
     float rate = (float)AUDIO_RATE_NUM / (float)AUDIO_RATE_DEN;
     rate_hz = rate;
     demo_song song;
+    BT_STEP(6);
     demo_song_init(&song, &S, rate, 120.0f, 0);           /* (its effects' settings; the sounds come next) */
     sm_jump(&S.master, 0.0f);
+    BT_STEP(7);
     midi_cfg_default(&MC);
     mclk_init(&MK, lsb);
     BOOT_STEP(6);
+    BT_STEP(8);
     new_project(1);
     BOOT_STEP(7);
+    BT_STEP(9);
     for (int i = 0; i < 20 * 11; i++) { panel_step(); time_wait_us(60); }   /* (a few frames: the buttons held at power-on) */
-    if ((panel_raw_buttons() & 3u) == 1u) {               /* OCT- alone: RESCUE */
+    if (
+#ifdef S3_RF_BOOT
+        !bt &&
+#endif
+        (panel_raw_buttons() & 3u) == 1u) {               /* OCT- alone: RESCUE */
         rescue = 1; ui_flush();
         for (;;) {
             panel_step(); time_wait_us(60);
@@ -4876,18 +5419,92 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
     }
 #endif
     boot_flash();
+#ifdef S3_RF_BOOT
+    if (bt) {
+        BT_STEP(24);
+        if (!flash_ok || !flash_xip_on()) rf_stop("BT FLASH");
+        sys_wdt_feed();
+#ifdef S3_RF_SOLO
+        BT_STEP(25);
+        rf_handoff_check(pair_gen,0);
+#endif
+    }
+#endif
     BOOT_STEP(16);
+    BT_STEP(26);
     mp_usb.sxe = ed_rx; mp_usb.sxe_cap = sizeof ed_rx;
     usb_midi_open();                                      /* (25 ms: before the sound) */
+    BT_STEP(27);
     trs_midi_open();
+#ifdef S3_RF_STAGES
+    /* Leave the already complete RELEASE screen alone until the first
+     * normal LIVE frame. No synchronous LCD waits or USB polling here. */
+    if (!bt) {
+#endif
     if (!boot_msg && hs[HS_LOWCUT]) boot_msg = "SPEAKER LOWCUT ON: HOME > AUDIO";   /* (4.0.2, issue #11: a low cut no one saw) */
     splash_bad = (uint8_t)(!two || crash_msg[0]); splash_say = !two ? "CORE 2: SILENT" : crash_msg[0] ? crash_msg : safe_start ? "SAFE START: AN EMPTY PROJECT" : boot_msg;   /* (3.3: no popup with the name and version) */
-    if ((panel_raw_buttons() & 3u) == 3u) { cal_start(); if (splash_bad) say_bad(splash_say); }   /* OCT- and OCT+ held: the calibration, as on SLOOP */
+    if (
+#ifdef S3_RF_BOOT
+        !bt &&
+#endif
+        (panel_raw_buttons() & 3u) == 3u) { cal_start(); if (splash_bad) say_bad(splash_say); }   /* OCT- and OCT+ held: the calibration, as on SLOOP */
     else { splash_on = 1; splash_t0 = time_ticks(); }
     BOOT_STEP(17);
     ui_flush();                                           /* the first screen, whole, before the sound */
     BOOT_STEP(18);
+#ifdef S3_RF_STAGES
+    }
+#endif
+#ifdef S3_RF_BOOT
+    if (bt) {
+#ifdef S3_RF_SOLO
+        BT_STEP(28);
+        panel_button_edges(0);
+        panel_key_edges(0);
+        for (int i=0;i<7;i++) (void)panel_raw_enc_take(i);
+        usb_by_tick();
+        BT_STEP(29);
+        if (!irq_start_with_radio(tick)) rf_stop("BT IRQ");
+        BT_STEP(30);
+        panel_ticking();
+        BT_STEP(31);
+        rf_handoff_check(pair_gen,0);
+        BT_STEP(32);
+        crumb_at(W_BT_AUDIO);
+#else
+        usb_by_tick(); irq_start(tick); panel_ticking();
+        rf_advertise();
+#ifdef S3_RF_GATE
+        rf_pair_gate();
+#endif
+#endif
+    }
+#endif
     int a = audio_start(abuf, HALF_FRAMES * 2u);
+#ifdef S3_RF_BOOT
+    if (bt) {
+#ifdef S3_RF_BREAK
+        if (a == AUDIO_ERR_PLL) rf_stop("AUDIO PLL");
+        if (a == AUDIO_ERR_BUSY) rf_stop("AUDIO BUSY");
+        if (a == AUDIO_ERR_BUF) rf_stop("AUDIO BUFFER");
+#endif
+        if (a != AUDIO_OK) rf_stop("BT AUDIO OFF");
+        BT_STEP(33);
+        rf_check_silence();
+#ifdef S3_RF_SOLO
+        BT_STEP(34);
+        rf_handoff_check(pair_gen,1);
+#endif
+        live_on = live_page = 1;
+        splash_on = 0;
+#ifdef S3_RF_STAGES
+        crumb_at(W_LOOP);
+#else
+        crumb_at(W_NONE);
+#endif
+        return;
+    }
+#endif
     if (a != AUDIO_OK) { say_bad(a == AUDIO_ERR_PLL ? "SOUND: UNKNOWN PLL" : "SOUND: ERROR"); msg_forever = 1; ui_flush(); for (;;) ; }
     BOOT_STEP(19);
     usb_by_tick(); irq_start(tick); panel_ticking();       /* (3.3: the panel from the interrupt, the lights steady) */
@@ -4909,7 +5526,11 @@ static void audio_half(void)
     panel_dark();
     /* (3.3.8) a page of a save being written: waited for (well under a millisecond), so that the samples and the
      * kits, read from the flash, are not silent for this half (a stutter while it played) */
-    if (!flash_xip_on() && saving && !store_erasing()) { uint32_t tw = time_ticks(); while (!flash_xip_on() && (uint32_t)(time_ticks() - tw) < 2000u * lsb) flash_busy(); }   /* (3.4.3: 2 ms, a slower part's page: 1.2 before) */
+    if (!flash_xip_on() && (saving
+#ifdef S3_LIVE
+        || live_store_active()
+#endif
+        ) && !store_erasing()) { uint32_t tw = time_ticks(); while (!flash_xip_on() && (uint32_t)(time_ticks() - tw) < 2000u * lsb) flash_busy(); }   /* (3.4.3: 2 ms, a slower part's page: 1.2 before) */
 #ifdef HOST
     if (!flash_xip_on()) dark_halves++;
     ay_halves++;
@@ -4970,6 +5591,9 @@ static void audio_half(void)
 /* the half made now if it is due (from the interface's long jobs; never from inside a half) */
 static void audio_yield(void)
 {
+#ifdef S3_RF_BOOT
+    if (!half_ticks) return; /* no DMA ownership before start() returns */
+#endif
 #ifdef HOST
     static int off = -1; if (off < 0) off = getenv("TWIN_NOYIELD") != 0;   /* (the twin: as before 3.4.3, to compare) */
     if (off) return;
@@ -4981,6 +5605,9 @@ static void audio_yield(void)
  * the project's reader) */
 static void audio_quiet(void)
 {
+#ifdef S3_RF_BOOT
+    if (!half_ticks) return;
+#endif
 #ifdef HOST
     ay_mark();
 #endif
@@ -5008,6 +5635,12 @@ COLD static void quiet_begin(void)
     ay_quiet = 2; project_yield = audio_quiet;
 }
 COLD static void quiet_end(void) { if (quiet_n && !--quiet_n) { ay_quiet = 0; project_yield = audio_yield; } }
+#ifdef S3_LIVE
+#include "live.inc"
+#ifdef S3_CAPTURE
+#include "capture.inc"
+#endif
+#endif
 int app_main(uint32_t arg)
 {
     start(arg);
@@ -5022,20 +5655,42 @@ int app_main(uint32_t arg)
         if ((uint32_t)(time_ticks() - t_wdt) > 100000u * lsb) { t_wdt = time_ticks(); sys_wdt_feed(); }   /* (every 0.1 s) */
         crumb_at(W_MIDI);
         midi_poll();
+#ifdef S3_RF_GATE
+        crumb_at(W_LOOP);
+#endif
 #ifdef HOST
         ay_mark();
 #endif
         if (audio_half_free()) {
+#ifdef S3_LIVE
+            /* A fully loaded render can leave less than 1.3 ms on
+             * EVERY half. If the header still could not even start
+             * by the next DMA deadline, give it one quiet half. */
+            if (live.phase == LIVE_WRITING && !live_result) audio_quiet();
+            else
+#endif
             audio_half();
             /* 3.3: the panel and the screen are served between the halves; a sound that takes all the time never
              * leaves them any (the screen stood still, the buttons did nothing: the FM-1 seemed frozen). Past
              * 60 ms without them, they have their turn anyway: a gap in the sound, but the hands keep control */
-            if ((uint32_t)(time_ticks() - t_ui) < 60000u * lsb) continue;
+            if ((uint32_t)(time_ticks() - t_ui) < 60000u * lsb
+#ifdef S3_LIVE
+                && !live_bar_due(&lb, &Q)
+#endif
+            ) continue;
         }
         if (chain_on && chain_n >= 2 && Q.playing && !Q.song_play) {   /* (the quick chain: in RAM, a save does not stop it) */
             int rt = scope_one ? trk : 0; Q.lead = (uint8_t)rt;          /* (3.3.7: its pattern's end is the change point) */
             if (Q.t[rt].next == SEQ_NONE) { chain_pos = (uint8_t)((chain_pos + 1u) % chain_n); seq_queue(&Q, scope_one ? trk : -1, chain[chain_pos]); }
         }
+#ifdef S3_LIVE
+        /* store_step may turn the XIP window off. Do not return from it
+         * to the upper slot, nor poll the transport until the window is on. */
+        if (live_on && live_store_active() && live_result != 4 &&
+            (store_erasing() || (live.phase == LIVE_WRITING && live_result == 1) ||
+             (uint32_t)(time_ticks() - t_half) < half_ticks - 1300u * lsb))
+            live_result = (int8_t)live_store_step();
+#endif
         if (saving && (store_erasing() || (uint32_t)(time_ticks() - t_half) < half_ticks - 1300u * lsb)) {   /* a save: one flash operation at a time, never a wait; (3.3.8) a page only with 1.3 ms left before the next half */
             crumb_at(W_SAVE);
             int r; TWP("store_step", r = store_step());
@@ -5052,6 +5707,22 @@ int app_main(uint32_t arg)
             else led_dwell();
             continue;
         }
+#ifdef S3_LIVE
+        if (live_on) {
+#ifdef S3_RF_GATE
+            crumb_at(W_LIVE);
+#endif
+            TWP("live_pump", live_pump());
+            /* Give the commit header the first available DMA window. */
+            if (live.phase == LIVE_WRITING) continue;
+        }
+#endif
+#ifdef S3_CAPTURE
+        capture_poll();
+#endif
+#ifdef S3_RF_GATE
+        crumb_at(W_POLL);
+#endif
         if (overload_say) { overload_say = 0; say_bad("CPU OVERLOAD: VOICES CUT"); }   /* (the window on: 3.4.1) */
         TWP("slice_scan_poll", slice_scan_poll());                                  /* (SLICE: a user slot just written, scanned a part at a time) */
         if (save_said) {
@@ -5065,6 +5736,9 @@ int app_main(uint32_t arg)
                 if (said > 0) { TWP("load_project(editor)", load_project(0)); say_imp("PROJECT RECEIVED"); } else say_bad("PROJECT NOT RECEIVED");
             }
             else if (said > 0) {                         /* (said each time, the autosave's too: the player sees it is kept) */
+#ifdef S3_SET
+                live_set_active = 0;
+#endif
                 proj_used = 1; save_retry = 0;
                 if (saving_shown) { say_imp("PROJECT SAVED"); saved_kind = 1; t_saved = time_ticks(); } else say("PROJECT SAVED (AUTO)");
             }

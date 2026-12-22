@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 from fm1 import (APP, AREA_SIZE, FLASH, BODY, HEADER, RADIO, SLOT, END, PAGE, PROFILE,
-                 Snapshot, Refused, check_plan, digest, load_images, require, HASH, checked)
+                 Snapshot, Refused, check_plan, digest, load_core, require, CORE_HASH, checked)
 from fm1_transaction import Transaction, open_copy
 
 FAKE_KEY = '0x1234'
@@ -55,12 +55,14 @@ def allow(*args):
     return True
 
 
-def exercise(data, log):
-    for name in HASH:
-        checked(data/name)
-    images = load_images(data, FAKE_KEY)
+def exercise(data, log, step=lambda percent, label: None):
+    step(0, 'Тест на ПК · проверка комплекта')
+    for name in CORE_HASH:
+        checked(data/name, CORE_HASH)
+    images = load_core(data, FAKE_KEY)
     first = stock(images)
     log('PASS pinned assets, package CRC, BLE binding and sector map')
+    step(10, 'Тест на ПК · пробная установка без USB')
     with tempfile.TemporaryDirectory(prefix='fm1-offline-') as tmp:
         def job(sim):
             return Transaction(Path(tmp), sim, lambda _: images, lambda s: None)
@@ -75,6 +77,7 @@ def exercise(data, log):
                 and installed.raw[SLOT:END] == images.slot, 'pair')
         require(job(card).run('install', allow) == 'unchanged' and len(card.writes) == 3, 'repeat')
         log('PASS full double backup, install, readback and no-op re-install')
+        step(20, 'Тест на ПК · пробное восстановление')
         buf = bytearray(installed.raw)
         buf[0x88000:0x88008] = b'new song'
         card.image = installed.replace(buf)
@@ -85,6 +88,8 @@ def exercise(data, log):
         log('PASS rollback retained new project bytes and restored legacy area')
         for action in ['install', 'rollback']:
             for n in (1, 2, 3):
+                cut = n + (3 if action == 'rollback' else 0)
+                step(30+10*(cut-1), f'Тест на ПК · обрыв питания {cut} из 6')
                 sim = VirtualFM1(first if action == 'install' else installed, cut=n)
                 tr = job(sim)
                 try:
@@ -97,6 +102,7 @@ def exercise(data, log):
                 job(sim).run('rollback', allow, tr.recovery)
                 first.verify(sim.image)
                 log(f'PASS power loss, {action} phase {n}, exact 1 MiB recovery')
+        step(90, 'Тест на ПК · повреждённая копия')
         (start.folder/'before'/'sim.bin').write_bytes(bytes(FLASH))
         card = VirtualFM1(installed)
         try:

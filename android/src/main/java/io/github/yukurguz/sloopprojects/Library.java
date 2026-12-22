@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.yukurguz.sloopprojects;
 
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.util.*;
 
 /** File names stay immutable, including the timestamp and content checksum of v0.1. */
 final class Library {
     static final int PROJECTS=0, STARS=1, FOLDER=2, COPIES=3;
+    static final int PAGE=30;
+    static int pageStart(int cursor){return Math.max(0,cursor)/PAGE*PAGE;}
     static final class Item {
         final File file;
         final String name,folder,stamp,code;
         final boolean star,copy;
-        final long modified;
+        final long modified,bytes;
         Item(File f,Map<String,?> prefs){
             file=f;
             String key=f.getName(),base=key.substring(0,key.length()-13);
@@ -23,17 +28,35 @@ final class Library {
             folder=prefs.get("folder/"+key) instanceof String?(String)prefs.get("folder/"+key):"";
             star=Boolean.TRUE.equals(prefs.get("star/"+key));
             copy="Автокопия".equals(original) && !prefs.containsKey("name/"+key);
-            modified=f.lastModified();
+            modified=f.lastModified();bytes=f.length();
         }
+        boolean fitsSet(int limit){return bytes>=16 && bytes<=limit;}
+        String setSize(int limit){return bytes+" Б · лимит Сета "+limit+" Б";}
         String info(){
             return name+(stamp.isEmpty()?"":" · "+stamp)+" · "+code;
         }
+    }
+    /** .s3p v1–17: little-endian BPM after magic and version. Display only. */
+    static int tempo(File f){
+        try(DataInputStream stream=new DataInputStream(new FileInputStream(f))){
+            byte[] head=new byte[16];
+            stream.readFully(head);
+            Protocol.validate(head);
+            float bpm=Float.intBitsToFloat(Protocol.u32(head,5));
+            return bpm>=30 && bpm<=300?Math.round(bpm):0;
+        }catch(IOException ignored){return 0;}
     }
     static ArrayList<Item> scan(File dir, Map<String,?> prefs){
         ArrayList<Item> items=new ArrayList<>();
         File[] files=dir.listFiles((d,n)->n.length()>13 && n.endsWith(".s3p"));
         if(files!=null)for(File f:files)items.add(new Item(f,prefs));
         return items;
+    }
+    /** Keep the selected order on both screens. A set never falls back to flash. */
+    static List<Item> forSet(List<Item> items,int limit){
+        List<Item> result=new ArrayList<>();
+        for(Item item:items)if(item.fitsSet(limit))result.add(item);
+        return result;
     }
     static List<Item> filter(List<Item> all,int mode,String folder,String query,boolean alphabetical){
         List<Item> result=new ArrayList<>();

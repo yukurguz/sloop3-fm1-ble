@@ -22,7 +22,7 @@ typedef struct {
     uint32_t beats256;                      /* where the music is, in beats x 256 (running on when stopped) */
     uint8_t style, name;                    /* the style; name > 0: its name shown (frames left) */
 } vis_in;
-#define VIS_MEM 11800u                      /* the working memory it needs */
+#define VIS_MEM 4096u                       /* the working memory it needs */
 void vis_frame(uint8_t *mem, const vis_in *in);   /* a new picture: worked out once (then drawn a tile at a time) */
 void vis_draw(void);                              /* into the tile (gfx.h) */
 void vis_splash(uint32_t ms, const char *ver, const uint16_t *col);   /* the start: the SLOOP logo drawn in, at ms (col: the 5 tracks') */

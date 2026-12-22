@@ -5,6 +5,12 @@
 #include "presets.h"
 
 static uint32_t used;
+#ifdef S3_SET
+/* Refreshed together with the names. Loading the bank into sbuf on a
+ * downbeat would overwrite the second pass of a RAM project. */
+static uint16_t gains[US_N];
+uint16_t us_gain(int k) { return us_used(k) ? gains[k] : 0; }
+#endif
 uint16_t us_fav[US_NFAV] = { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF };
 uint8_t us_theme[40];
 void us_fav_put(uint8_t *b)
@@ -52,6 +58,9 @@ void us_from_bytes(const uint8_t *b, int n)
         us_sound s; names[k][0] = 0;
         if (!ok_head(b, n) || !us_get(b, k, &s)) continue;
         used |= 1u << k;
+#ifdef S3_SET
+        gains[k] = s.gain;
+#endif
         int i = 0; for (; i < 12 && s.name[i] >= 32 && s.name[i] < 127; i++) names[k][i] = s.name[i] >= 'a' && s.name[i] <= 'z' ? (char)(s.name[i] - 32) : s.name[i];   /* (shown in capitals: the screen's letters; kept as written) */
         names[k][i] = 0;
         if (!i) { names[k][0] = 'U'; names[k][1] = 'S'; names[k][2] = 'E'; names[k][3] = 'R'; names[k][4] = 0; }

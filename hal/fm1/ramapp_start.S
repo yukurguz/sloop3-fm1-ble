@@ -23,6 +23,18 @@ _start:
 	r4 = __sstack_top		/* written over them, or them over it (the second core writes there) */
 	ssp = r4
 	sp = __stack_top
+#ifdef S3_LIVE
+	/* The m-bootloader stacks are no longer live. Clear only the extra
+	 * radio globals now sharing their space, before any ISR can see them. */
+	r1 = __live_lo
+	r2 = __live_hi
+	r3 = 0
+3:	if (r1 >= r2) goto 4f
+	[r1+0] = r3
+	r1 = r1 + 4
+	goto 3b
+4:
+#endif
 	r0 = r6
 	call app_main
 	r1 = __caller_sp

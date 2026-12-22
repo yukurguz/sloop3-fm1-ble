@@ -34,6 +34,10 @@ void store_init(const store_flash *f);
  * copy before. A file's size is bounded: the largest project the sequencer can hold fits (tests/store_test.c). */
 #define STORE_PBANK 0xD000u
 #define STORE_PMAX (STORE_PBANK - 256u)          /* 52992 bytes */
+#ifdef S3_LIVE
+/* Known CRC, but do not publish after verification. See live_store.h. */
+#define STORE_STAGE 2
+#endif
 int store_proj_find(uint32_t *data_at, uint32_t *len, uint32_t *crc);   /* the newest whole copy: its data's flash address */
 int store_proj_prep(void);                        /* (3.3.8) stopped and idle: the next save's bank erased, a sector a call; 1 busy */
 int store_proj_ready(void);                       /* (3.3.8) that bank all erased: a save writes pages only */

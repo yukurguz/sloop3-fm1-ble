@@ -1,0 +1,13 @@
+<resources>
+    <string name="music_folder_hint">Выбери папку с файлами .mid или .midi. Подойдёт и папка smk_catalog с файлом index.json. Музыка загрузится при выборе композиции.</string>
+    <string name="music_folder_summary">%1$s · %2$s%3$s</string>
+    <string name="music_folder_count">%1$d из %2$d</string>
+    <string name="music_folder_best">SMK · %1$d очк. · Повторы %2$d</string>
+    <string name="music_folder_score">%1$d очк. · Повторы %2$d</string>
+    <string name="music_folder_total">SMK · %1$d очк. · Пройдено %2$d</string>
+    <string name="music_folder_item">%1$s · %2$s</string>
+    <string name="music_folder_no_history">Здесь пока нет результатов.</string>
+    <string name="music_folder_no_matches">Ничего не найдено</string>
+    <string name="music_folder_import">Импорт прогресса SMK</string>
+    <string name="music_folder_history">Открыть историю SMK</string>
+</resources>

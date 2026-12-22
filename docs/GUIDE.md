@@ -8,7 +8,9 @@
 SLOOP 3 plays like SLOOP 2.8.5: the same buttons, the same layers, the same sounds. This guide says how to install
 it, what it takes over from SLOOP 2.8, and what is new or has moved. The screen is in English.
 
-## Installing
+## Installing standard upstream SLOOP
+
+For the Bluetooth fork use the [BT Core guide](BT-CORE-START.ru.md) and [Windows installer](../installer/README.md). The following web method installs standard SLOOP.
 
 Open **[isod89.github.io/sloop3-fm1](https://isod89.github.io/sloop3-fm1/)** in Chrome or Edge (or the
 `installer-sloop3-*.html` of a [release](https://github.com/isod89/sloop3-fm1/releases), opened from your disk). It
@@ -42,7 +44,7 @@ opens m-bootloader's menu by itself at the next start: install again.
 
 ## The first start: what comes over from SLOOP 2.8
 
-SLOOP 3 never writes SLOOP 2.8's area: it reads it. At the first start:
+Standard SLOOP 3 reads SLOOP 2.8 data on its first start. The BLE fork and BT Core use the old A–D section storage for radio code. Keep a full backup from before installing any BLE build.
 
 - your **sections A–D** become **your project**, patterns 1–4: notes, ties, nudges, conditions, ratchets, **locks**
   (of the sound and of the mix), each section's sound (the pattern keeps its own), the arpeggiators, the kit and the
@@ -59,8 +61,8 @@ start of 3.3.5, the newest of your 8 places becomes that project (ONE PROJECT NO
 not read again. **Before installing, back up everything with the editor (Projects, BACK UP EVERYTHING)**: your other
 projects stay in that file, and the editor puts any of them back on the FM-1 (RESTORE, or ⇧ file).
 
-**Going back to SLOOP 2.8.5:** restore the backup you made before installing SLOOP 3, with M-Flasher. Everything of
-SLOOP 2.8 is still there.
+**Going back to SLOOP 2.8.5** requires the backup made on this FM-1 before installing SLOOP 3.
+An installer snapshot made after a BLE installation cannot recover overwritten sections.
 
 ## What is new or has moved
 

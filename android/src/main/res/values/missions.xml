@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="missions_progress">Пройдено %1$d из %2$d · FM‑1 / SLOOP 3</string>
+    <string name="missions_done">%1$s · Пройдено</string>
+</resources>

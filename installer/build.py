@@ -9,9 +9,9 @@ import sys
 import tempfile
 import zipfile
 from prepare import ROOT, OUT, DATA, prepare
-from fm1 import digest, checked, HASH, require
+from fm1 import digest, checked, CORE_HASH, require
 
-NAME = 'SLOOP-FM1-Installer'
+NAME = 'SLOOP-FM1-BT-Core-1C'
 SRC = ROOT/'installer'
 
 
@@ -23,8 +23,11 @@ def logged(command, name):
 
 
 def package(folder, tool, fble):
-    for name in HASH:
-        checked(folder/'_internal/data'/name)
+    payload = folder/'_internal/data'
+    require(sorted(p.name for p in payload.iterdir()) == sorted(CORE_HASH),
+            'Unexpected installer assets')
+    for name in CORE_HASH:
+        checked(payload/name, CORE_HASH)
     docs = folder/'licenses'
     docs.mkdir()
     for src, name in [(ROOT/'LICENSE', 'SLOOP-GPL-3.0.txt'),
@@ -42,27 +45,33 @@ def package(folder, tool, fble):
         licence = next(p for p in dist.files if '.dist-info/licenses/' in p.as_posix())
         shutil.copyfile(dist.locate_file(licence), docs/(lib+'.txt'))
     shutil.copyfile(SRC/'README.md', folder/'README.txt')
-    shutil.copyfile(ROOT/'ble/README.md', folder/'BLE.txt')
-    archive = OUT/(NAME+'-3.4.4-beta-win64.zip')
+    (folder/'Install.cmd').write_text((SRC/'Install.cmd').read_text(encoding='ascii'),
+                                      encoding='ascii', newline='\r\n')
+    archive = OUT/(NAME+'-win64.zip')
     with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED, compresslevel=7) as z:
         for path in sorted(folder.rglob('*')):
             if path.is_file():
-                require(path.suffix.lower() not in ('.bin','.log') and 'rollback.json' != path.name,
+                require(path.suffix.lower() not in ('.bin','.log','.s3p','.json','.key','.jks','.pem')
+                        and not path.is_symlink(),
                         'Unexpected files in distribution')
                 z.write(path, path.relative_to(folder.parent))
     with tempfile.TemporaryDirectory(dir=OUT, prefix='test распаковки ') as tmp:
         with zipfile.ZipFile(archive) as z:
             require(z.testzip() is None, 'ZIP CRC mismatch')
             z.extractall(tmp)
-        report = Path(tmp)/'exe.log'
-        exe = Path(tmp)/NAME/(NAME+'.exe')
-        p = subprocess.run([str(exe),'--self-test',str(report)], timeout=90, cwd=tmp,
+        installed = Path(tmp)/NAME
+        require((installed/'Install.cmd').read_bytes() == (folder/'Install.cmd').read_bytes(),
+                'Command script mismatch')
+        report = installed/'self-test.log'
+        p = subprocess.run([os.environ['COMSPEC'], '/d', '/c', 'Install.cmd', '--self-test'],
+                           timeout=90, cwd=installed, stdin=subprocess.DEVNULL,
                            creationflags=subprocess.CREATE_NO_WINDOW)
         shutil.copyfile(report, OUT/'exe-test.log')
         require(p.returncode == 0 and 'PASS offline simulation complete.' in
-                report.read_text(encoding='utf8'), 'EXE self-test failed')
+                report.read_text(encoding='utf8'), 'Install.cmd / EXE self-test failed')
     (OUT/'SHA256SUMS.txt').write_text(''.join(digest(path.read_bytes())+'  '+
-            path.relative_to(OUT).as_posix()+'\n' for path in (archive, folder/(NAME+'.exe'))),
+            path.relative_to(OUT).as_posix()+'\n' for path in
+            (archive, folder/'Install.cmd', folder/(NAME+'.exe'))),
             encoding='ascii')
     print('Tested', archive, flush=True)
 

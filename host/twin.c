@@ -4,15 +4,21 @@
  * time, the firmware runs meanwhile.
  *   twin SCENARIO OUTDIR [FLASH_IN] [SEED]    (FLASH_IN: an image of the flash; none: blank, the firmware installed)
  * Exit: 0 all expectations met, 1 one failed, 70+ a breach the twin caught. */
+#include <stdio.h>
+#include <unistd.h>
 #include "../app/gfx.h"
 #include "twin.h"
 /* (each tile drawn costs CPU time when TWIN_DRAW_US is set: gfx_finish ends every tile) */
 #define gfx_finish(px, n) (tw_draw_cost(), gfx_finish(px, n))
 #include "../fw/main.c"
+#ifdef S3_WET
+/* W is transient storage shared with the next LCD tile in this build.
+ * Read the last completed view, just as the painter does. */
+#define W V
+#endif
 static uint64_t tw_ns_now(void) { return tw_ns; }
 const char *tw_job_name(void) { static char b[96]; snprintf(b, sizeof b, "%s (now %s)", ay_last_job ? ay_last_job : "?", twp_cur); return b; }
 #include <pthread.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
@@ -53,8 +59,21 @@ static void wait_until(uint64_t ns) { if (ns > tw_ns) { tw_wake = ns; tw_give(0)
 /* ---- what the firmware said (its messages), its sound */
 static char tw_msgs[8192][40]; static uint32_t tw_nmsg, tw_seen_gen;
 static double tw_peak, tw_sq; static uint64_t tw_sqn; static int tw_wild; static FILE *tw_wav; static uint32_t tw_wav_n;
+#ifdef S3_LIVE
+static uint64_t tl_next_clock;
+static uint32_t tl_in;
+#endif
 void twin_tick(void)
 {
+#ifdef S3_LIVE
+    /* The external clock test uses the simulated USB queue at exactly
+     * 100 BPM (24 pulses per beat), including during radio transfers. */
+    if (tl_next_clock && tw_ns >= tl_next_clock) {
+        const uint8_t tick[4] = { 0x0f, 0xf8, 0, 0 };
+        tl_next_clock += 25000000u;
+        tl_in += (uint32_t)tw_usb_put_in(tick);
+    }
+#endif
     static uint32_t m_at, i_at;                     /* (3.3: two kinds: the popup, msg; the title's line, info) */
     if (msg_gen != tw_seen_gen) {
         tw_seen_gen = msg_gen;
@@ -66,9 +85,22 @@ void twin_tick(void)
     if (!tw_audio_on) tw_safe_point();
 }
 static double tw_cost_avg; static int tw_spikes; static double tw_spike_max;
+#ifdef S3_LIVE
+static void tw_live_half(const int32_t *lr, uint32_t frames);
+#ifdef S3_SET
+static int tc_tracking;
+static void tc_audio(uint32_t frames);
+#endif
+#endif
 void twin_audio(const int32_t *lr, uint32_t frames)
 {
     tw_audio_on = 1;
+#ifdef S3_LIVE
+    tw_live_half(lr, frames);
+#ifdef S3_SET
+    if (tc_tracking) tc_audio(frames);
+#endif
+#endif
     {   /* the cost: a half that takes 25 times the usual (and over 5 ms on the PC) is a spike, as on the FM-1 a PEAK */
         double c = (double)tw_half_cpu_ns;
         if (tw_cost_avg > 0.0 && c > 25.0 * tw_cost_avg && c > 5e6) {
@@ -1083,7 +1115,7 @@ static void sc_fx(void)
     tap(B_PLAY);
 }
 /* protocol 2 (3.1.5): the editor's LIVE page, its sequencer (cond, ratchet, locks), the song, the settings, the lists */
-static int live(int op, int a, int b, int c, uint8_t *rep)
+static int tw_editor_live(int op, int a, int b, int c, uint8_t *rep)
 {
     uint8_t raw[4] = { (uint8_t)op, (uint8_t)a, (uint8_t)b, (uint8_t)c }; uint32_t rn;
     int r = tw_ed(ED_LIVE, raw, 4, rep, &rn, 2000);
@@ -1196,32 +1228,32 @@ static void sc_editor2(void)
     boot_wait();
     uint8_t rep[700], raw[700]; uint32_t rn;
     EXPECT(tw_ed(ED_INFO, 0, 0, rep, &rn, 2000) == ED_INFO && rep[0] == 2, "INFO: protocol %d", rep[0]);
-    live(5, 1, 0, 0, rep); wait_ms(800); live(0, 0, 0, 0, rep);
+    tw_editor_live(5, 1, 0, 0, rep); wait_ms(800); tw_editor_live(0, 0, 0, 0, rep);
     EXPECT(rep[1] & 1, "LIVE: PLAY not playing");
     EXPECT(rep[1 + 45 + 22 * 3 + 13] > 0 || rep[1 + 45 + 13] > 0, "LIVE: no meter moves");
-    live(4, 1, 0, 100, rep); EXPECT(fabsf(S.trk[1].level.tgt - 100.0f / 127.0f) < 0.01f, "LIVE: level not set");
-    live(4, 2, 6, 1, rep); EXPECT(Q.t[2].mute, "LIVE: mute not set");
-    live(4, 2, 6, 0, rep); live(4, 0, 7, 1, rep); EXPECT(solo[0], "LIVE: solo"); live(4, 0, 7, 0, rep);
-    live(6, 255, 1, 0, rep); wait_ms(2500); EXPECT(Q.t[0].cur == 1, "LIVE: the pattern queued did not come (%d)", Q.t[0].cur);
-    live(6, 255, 0, 0, rep); wait_ms(2500);
-    live(7, 1, 0, 0, rep); EXPECT(rep[1 + 13] == 1, "LIVE: the punch-in"); wait_ms(300); live(7, 255, 0, 0, rep);
-    live(8, 100, 0, 0, rep); wait_ms(100); EXPECT(fabsf(S.master.tgt - 0.5f * (100.f / 126.f) * (100.f / 126.f)) < 0.01f, "LIVE: master");
-    live(8, 127, 0, 0, rep);
-    live(9, 4, 0, 0, rep); EXPECT(trk == 4, "LIVE: select");
-    int np = preset_named("RHODES"); live(10, 4, np & 255, np >> 8, rep); EXPECT(preset_of[4] == np, "LIVE: preset (%d %d)", preset_of[4], np);
-    live(13, 1250 & 255, 1250 >> 8, 30, rep); EXPECT(fabsf(Q.bpm - 125.0f) < 0.01f && Q.swing == 30, "LIVE: bpm swing");
-    live(12, 1, 0, 0, rep); wait_ms(100); EXPECT(S.throw_rev.tgt > 0.5f, "LIVE: throw"); live(12, 0, 0, 0, rep);
+    tw_editor_live(4, 1, 0, 100, rep); EXPECT(fabsf(S.trk[1].level.tgt - 100.0f / 127.0f) < 0.01f, "LIVE: level not set");
+    tw_editor_live(4, 2, 6, 1, rep); EXPECT(Q.t[2].mute, "LIVE: mute not set");
+    tw_editor_live(4, 2, 6, 0, rep); tw_editor_live(4, 0, 7, 1, rep); EXPECT(solo[0], "LIVE: solo"); tw_editor_live(4, 0, 7, 0, rep);
+    tw_editor_live(6, 255, 1, 0, rep); wait_ms(2500); EXPECT(Q.t[0].cur == 1, "LIVE: the pattern queued did not come (%d)", Q.t[0].cur);
+    tw_editor_live(6, 255, 0, 0, rep); wait_ms(2500);
+    tw_editor_live(7, 1, 0, 0, rep); EXPECT(rep[1 + 13] == 1, "LIVE: the punch-in"); wait_ms(300); tw_editor_live(7, 255, 0, 0, rep);
+    tw_editor_live(8, 100, 0, 0, rep); wait_ms(100); EXPECT(fabsf(S.master.tgt - 0.5f * (100.f / 126.f) * (100.f / 126.f)) < 0.01f, "LIVE: master");
+    tw_editor_live(8, 127, 0, 0, rep);
+    tw_editor_live(9, 4, 0, 0, rep); EXPECT(trk == 4, "LIVE: select");
+    int np = preset_named("RHODES"); tw_editor_live(10, 4, np & 255, np >> 8, rep); EXPECT(preset_of[4] == np, "LIVE: preset (%d %d)", preset_of[4], np);
+    tw_editor_live(13, 1250 & 255, 1250 >> 8, 30, rep); EXPECT(fabsf(Q.bpm - 125.0f) < 0.01f && Q.swing == 30, "LIVE: bpm swing");
+    tw_editor_live(12, 1, 0, 0, rep); wait_ms(100); EXPECT(S.throw_rev.tgt > 0.5f, "LIVE: throw"); tw_editor_live(12, 0, 0, 0, rep);
     /* the virtual panel: GLO held + white key 1 mutes track 1 (as on the FM-1) */
     int m0 = Q.t[0].mute;
-    live(1, B_GLO, 1, 0, rep); wait_ms(60); live(2, white_key[0], 1, 0, rep); wait_ms(60); live(2, white_key[0], 0, 0, rep); wait_ms(60); live(1, B_GLO, 0, 0, rep); wait_ms(200);
+    tw_editor_live(1, B_GLO, 1, 0, rep); wait_ms(60); tw_editor_live(2, white_key[0], 1, 0, rep); wait_ms(60); tw_editor_live(2, white_key[0], 0, 0, rep); wait_ms(60); tw_editor_live(1, B_GLO, 0, 0, rep); wait_ms(200);
     EXPECT(Q.t[0].mute != m0, "LIVE: GLO + key 1 from the editor did not mute track 1");
     if (Q.t[0].mute) seq_mute(&Q, 0, 0);
-    live(3, ENC_ALGORITHM, 1, 0, rep); wait_ms(200);
-    live(16, 1, 0, SEQ_DIV_8, rep); EXPECT(Q.t[1].div == SEQ_DIV_8 && rep[1 + 45 + 22 + 18] == SEQ_DIV_8, "LIVE: DIV");
-    live(16, 1, 0, SEQ_DIV_16, rep);
-    live(11, 2, 3, (uint8_t)-2, rep); EXPECT(rep[1 + 45 + 22 * NTRK + 2] == ((3 + 8) << 4 | (-2 + 4)), "LIVE: a drum pad's TUNE DECAY back (%02x)", rep[1 + 45 + 22 * NTRK + 2]);
-    live(11, 2, 0, 0, rep);
-    live(5, 0, 0, 0, rep); wait_ms(300);
+    tw_editor_live(3, ENC_ALGORITHM, 1, 0, rep); wait_ms(200);
+    tw_editor_live(16, 1, 0, SEQ_DIV_8, rep); EXPECT(Q.t[1].div == SEQ_DIV_8 && rep[1 + 45 + 22 + 18] == SEQ_DIV_8, "LIVE: DIV");
+    tw_editor_live(16, 1, 0, SEQ_DIV_16, rep);
+    tw_editor_live(11, 2, 3, (uint8_t)-2, rep); EXPECT(rep[1 + 45 + 22 * NTRK + 2] == ((3 + 8) << 4 | (-2 + 4)), "LIVE: a drum pad's TUNE DECAY back (%02x)", rep[1 + 45 + 22 * NTRK + 2]);
+    tw_editor_live(11, 2, 0, 0, rep);
+    tw_editor_live(5, 0, 0, 0, rep); wait_ms(300);
     /* a pattern with conditions, ratchets, locks */
     raw[0] = 1; raw[1] = 3; raw[2] = 0; raw[3] = 0; raw[4] = 32; raw[5] = 0; raw[6] = 3;
     for (int i = 0; i < 3; i++) { uint8_t *o = raw + 7 + 8 * i; uint32_t t = (uint32_t)i * 4u * SEQ_TPS; o[0] = (uint8_t)t; o[1] = (uint8_t)(t >> 8); o[2] = SEQ_TPS; o[3] = 0; o[4] = (uint8_t)(50 + i); o[5] = 90; o[6] = i == 1 ? SEQ_FILL : SEQ_CHANCE + 5; o[7] = (uint8_t)(i == 2 ? 3 | SEQ_ACCENT : 1); }
@@ -2621,6 +2653,22 @@ static void sc_sounds(void)
     tap(B_HOME); wait_ms(300);
     save_and_wait();
 }
+/* The scenario normally wakes inside audio_half_done, with ay_busy set.
+ * Calling new_project there would wait for the very half we interrupted
+ * until quiet_begin times out. Run it in the same context as the UI. */
+static void ft_new_project(void)
+{
+    if (saving || ay_busy || quiet_n) return;
+    new_project(0);
+    tw_setup_job = NULL;
+}
+static void ft_setup(int track)
+{
+    tw_setup_job = ft_new_project;
+    for (int i = 0; i < 200 && tw_setup_job; i++) wait_ms(1);
+    EXPECT(!tw_setup_job, "free take: new project setup did not run");
+    trk = track;
+}
 /* 3.3.8: the free take (REC on an empty project, a drum loop played freely, REC on the next "1" a little late or
  * early, as a hand presses it): each hit on its step, none moved to the step before, no hole at the loop's end */
 static void ft_play(double step_ms, double rec_ms, int bars, int *bad, int *n_ev, int kind)
@@ -2630,7 +2678,7 @@ static void ft_play(double step_ms, double rec_ms, int bars, int *bad, int *n_ev
         H1[] = { { 0, 0 }, { 12, 2 } };
     const struct { int step, key; } *H = kind == 1 ? (const void *)H1 : (const void *)H0;
     const int NH = kind == 1 ? 2 : (int)(sizeof H0 / sizeof H0[0]);
-    new_project(0); trk = 3; wait_ms(300);
+    ft_setup(3); wait_ms(300);
     tap(B_REC); wait_ms(300);
     uint64_t t0 = tw_ns + 200000000u; uint32_t r = 7;
     for (int b = 0; b < bars; b++) for (int i = 0; i < NH; i++) {
@@ -2943,7 +2991,7 @@ static void sc_freetake(void)
     }
     /* 3.3.8: NOTES draws a note where it plays: a note a third of a step late, QUANT ON: on its step */
     {
-        new_project(0); trk = 0; wait_ms(200);
+        ft_setup(0); wait_ms(200);
         seq_add(&Q, 0, 4 * SEQ_TPS + SEQ_TPS / 3, SEQ_TPS, 60, 100);
         Q.t[0].quant = 100; tap(B_SEQ); wait_ms(300);          /* (4.0, as SLOOP 2.8.5: SEQ tapped, NOTES) */
         EXPECT(sticky == PG_NOTES && V.page == UI_NOTES && V.nr_n == 1 && V.nr[0].x == 16, "NOTES, QUANT ON: page %d, %d notes, x %d (16: step 5)", sticky, V.nr_n, V.nr[0].x);
@@ -2952,7 +3000,40 @@ static void sc_freetake(void)
         tap(B_SEQ); wait_ms(200);
     }
 }
+#ifdef S3_LIVE
+#include "../ble/tests/live_twin.inc"
+#ifdef S3_SET
+#include "continuous_twin.inc"
+#include "set_faults.inc"
+#endif
+#endif
+#ifdef S3_TRAIN
+#include "../ble/tests/live_twin_train.inc"
+#endif
+#ifdef TWIN_CAPTURE_TEST
+#include "../ble/tests/capture_twin.inc"
+#endif
 static const struct { const char *name; void (*fn)(void); } SC[] = {
+#ifdef TWIN_CAPTURE_TEST
+    { "capture-audio", sc_capture_audio },
+#ifdef S3_CAPTURE
+    { "capture-guard", sc_capture_guard }, { "capture-loss", sc_capture_loss },
+    { "capture-course", sc_capture_course }, { "capture-usb", sc_capture_usb },
+#endif
+#endif
+#ifdef S3_TRAIN
+    { "train-audio", sc_train_audio }, { "train-keys", sc_train_keys }, { "train-guard", sc_train_guard },
+    { "train-mix", sc_train_mix }, { "train-quick", sc_train_quick },
+    { "train-demo", sc_train_demo },
+#endif
+#ifdef S3_LIVE
+    { "live-seed", sc_live_seed }, { "live-show", sc_live_show }, { "live-recover", sc_live_recover },
+    { "live-stress", sc_live_stress }, { "live-clock", sc_live_clock }, { "live-guard", sc_live_guard },
+    { "live-race", sc_live_race }, { "live-limits", sc_live_limits }, { "live-tour", sc_live_tour },
+#ifdef S3_SET
+    { "set-library", sc_set_library }, { "live-continuous", sc_live_continuous }, { "set-faults", sc_set_faults },
+#endif
+#endif
     { "freetake", sc_freetake }, { "drums285", sc_drums285 }, { "savestutter", sc_savestutter }, { "savepat", sc_savepat }, { "oversave", sc_oversave }, { "recsave", sc_recsave }, { "sections", sc_sections },
     { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
     { "powercut", sc_powercut }, { "aftercut", sc_after_cut }, { "sample", sc_sample }, { "editor", sc_editor },
@@ -2998,8 +3079,10 @@ int main(int argc, char **argv)
     FILE *f = argc > 3 && strcmp(argv[3], "-") ? fopen(argv[3], "rb") : 0;
     if (f) { size_t n = fread(tw_flash, 1, TW_FLASH, f); fclose(f); (void)n; }
     else {                                             /* blank: m-bootloader's place, the firmware's area installed */
-        FILE *a = fopen("build/fw/fw.area", "rb");
-        if (!a) { fprintf(stderr, "build/fw/fw.area: build the firmware first\n"); return 2; }
+        const char *path = getenv("TWIN_AREA");
+        if (!path) path = "build/fw/fw.area";
+        FILE *a = fopen(path, "rb");
+        if (!a) { fprintf(stderr, "%s: build the firmware first\n", path); return 2; }
         size_t n = fread(tw_flash + 0x4000, 1, TW_FLASH - 0x4000, a); fclose(a); (void)n;
         memset(tw_flash, 0x00, 0x4000);
     }

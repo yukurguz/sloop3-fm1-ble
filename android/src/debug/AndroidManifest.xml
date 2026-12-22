@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- A separate local library and a distinct name alongside BLE test.2. -->
+    <application android:label="SLOOP LIVE Dev" tools:replace="android:label"/>
+</manifest>

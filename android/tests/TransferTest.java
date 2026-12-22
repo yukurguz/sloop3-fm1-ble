@@ -13,7 +13,9 @@ public final class TransferTest implements Protocol.Wire {
     String[] moves;
     int step;
     private TransferTest() throws Exception {
-        peer=new ProcessBuilder("wsl.exe","-d","Ubuntu-22.04","--","./build/ble/sim_peer")
+        String exe=System.getProperty("sloop.legacyPeer","./build/ble/sim_peer");
+        String[] command=File.separatorChar=='\\'?new String[]{"wsl.exe","-d","Ubuntu-22.04","--",exe}:new String[]{exe};
+        peer=new ProcessBuilder(command)
                 .redirectError(ProcessBuilder.Redirect.INHERIT).start();
         in=peer.inputReader();out=new PrintStream(peer.getOutputStream(),true);
     }
@@ -77,11 +79,12 @@ public final class TransferTest implements Protocol.Wire {
             Protocol p=new Protocol(w);
             try{p.auth("234567");throw new AssertionError();}catch(Protocol.Fault e){if(e.code!=1)throw e;}
             p.auth("123456");
+            if(p.live())throw new AssertionError("wrong capability negotiation on PHONE");
             try{p.get(n->{});throw new AssertionError();}catch(Protocol.Fault e){if(e.code!=4)throw e;}
             w.cmd("!p");
             byte[] demo=p.get(n->{});
             Protocol.validate(demo);
-            Files.write(Path.of("build/android/test/Orbit.s3p"),demo);
+            Files.write(Path.of(System.getProperty("sloop.output","build/android/test"),"Orbit.s3p"),demo);
             w.navigate(p,demo);
             for(String path:files){
                 byte[] data=Files.readAllBytes(Paths.get(path));

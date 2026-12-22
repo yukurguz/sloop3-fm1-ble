@@ -18,7 +18,13 @@ cpu1_entry:
 	.balign 8
 	.globl cpu1_ustack
 cpu1_ustack:			/* the jobs' stack: the engine's voices (a few KB) */
+#ifdef S3_LIVE
+	/* No radio IRQ here. stackcheck reads these actual bounds, including
+	 * cpu1_main and excluding its 256-byte hardware guard at the bottom. */
+	.space 4096
+#else
 	.space 6144
+#endif
 	.globl cpu1_ustack_top
 cpu1_ustack_top:
 	.space 512		/* exceptions only: no interrupts on this core */

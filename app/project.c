@@ -65,6 +65,9 @@ static void wf(wr *w, float f) { union { float f; uint32_t u; } x; x.f = f; w32(
 static uint32_t r8(rd *r)
 {
     TWB();
+#ifdef S3_LIVE
+    if (r->bad) return 0;   /* A failed page must not shift the next field. */
+#endif
     if (r->n + 1 > r->len) { r->bad = 1; return 0; }
     if (!r->fetch) return r->p[r->n++];
     uint32_t at = r->base + r->n++;
@@ -146,16 +149,41 @@ static int ev_unpack(rd *r, seq_pat *p, uint32_t n)      /* 0: n notes read, eac
     return 0;
 }
 
+#ifdef S3_LIVE
+/* A snapshot must neither clear a sounding lock nor persist its temporary
+ * target. project_yield can change which lock is sounding during a save. */
+static float own_mix(const project_extra *live, int t, int param, float value)
+{
+    int k = param - SEQ_LK_LEVEL;
+    return live && t < SEQ_NTRK && live->live_mix && live->live_held &&
+           (live->live_held[t] & (1u << k)) ? live->live_mix[t][k] : value;
+}
+#else
+#define own_mix(live, t, param, value) (value)
+#endif
 static void save_body(wr *wp, const seq_t *q, const gb_sound *s, const project_extra *x)
 {
     wr w = *wp;
-    w32(&w, PMAGIC); w8(&w, PVERSION); wf(&w, q->bpm);
+    w32(&w, PMAGIC); w8(&w, PVERSION);
+#ifdef S3_LIVE
+    const project_extra *live = x && x->live_tag == PROJECT_LIVE_TAG ? x : 0;
+    wf(&w, live && live->live_bpm > 0.0f ? live->live_bpm : q->bpm);
+#else
+    wf(&w, q->bpm);
+#endif
     for (int t = 0; t < PRJ_NTRK; t++) {
         const gb_track *k = &s->trk[t];
         const gb_patch *p = &k->patch;
         w8(&w, p->engine); w8(&w, p->poly); w8(&w, p->unison); w8(&w, p->protect);
-        for (int i = 0; i < GB_NPARAM; i++) wf(&w, p->p[i]);
-        wf(&w, k->level.tgt); wf(&w, k->pan.tgt); wf(&w, k->send_dly.tgt); wf(&w, k->send_rev.tgt);
+        const float *params = p->p;
+#ifdef S3_LIVE
+        if (live && t < SEQ_NTRK && live->live_base) params = live->live_base[t];
+#endif
+        for (int i = 0; i < GB_NPARAM; i++) wf(&w, params[i]);
+        wf(&w, own_mix(live, t, SEQ_LK_LEVEL, k->level.tgt));
+        wf(&w, own_mix(live, t, SEQ_LK_PAN, k->pan.tgt));
+        wf(&w, own_mix(live, t, SEQ_LK_DLY, k->send_dly.tgt));
+        wf(&w, own_mix(live, t, SEQ_LK_REV, k->send_rev.tgt));
         if (t < SEQ_NTRK) { w8(&w, q->t[t].mute); w8(&w, q->t[t].quant); w8(&w, q->t[t].cur); }
         else { w8(&w, 0); w8(&w, 0); w8(&w, 0); }
     }
@@ -193,10 +221,11 @@ static void save_body(wr *wp, const seq_t *q, const gb_sound *s, const project_e
     /* 6 */
     w8(&w, (uint32_t)(s->dust * 100.0f + 0.5f)); w8(&w, (uint32_t)(s->duck * 100.0f + 0.5f)); w8(&w, bip(s->mfilt.tgt));
     w8(&w, x ? x->fade : 0u);
-    for (int t = 0; t < PRJ_NTRK; t++) w8(&w, bip(s->trk[t].filt.tgt));
+    for (int t = 0; t < PRJ_NTRK; t++) w8(&w, bip(own_mix(live, t, SEQ_LK_FILT, s->trk[t].filt.tgt)));
     /* 7 */
     for (int t = 0; t < PRJ_NTRK; t++) {
-        w8(&w, t < SEQ_NTRK ? q->t[t].div : SEQ_DIV_16); w8(&w, t < SEQ_NTRK ? q->t[t].gate : 100u); w8(&w, (uint32_t)(s->trk[t].send_cho.tgt * 100.0f + 0.5f));
+        w8(&w, t < SEQ_NTRK ? q->t[t].div : SEQ_DIV_16); w8(&w, t < SEQ_NTRK ? q->t[t].gate : 100u);
+        w8(&w, (uint32_t)(own_mix(live, t, SEQ_LK_CHO, s->trk[t].send_cho.tgt) * 100.0f + 0.5f));
         for (int i = 0; i < 8; i++) w8(&w, x && t < SEQ_NTRK ? x->arp[t][i] : 0u);
     }
     w8(&w, (uint32_t)(s->cho_depth * 100.0f + 0.5f));
@@ -270,18 +299,68 @@ int project_check(const uint8_t *b, uint32_t len)
 {
     return len >= 16 && (b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24) == PMAGIC && b[4] >= 1u && b[4] <= PVERSION ? 0 : -1;
 }
+/* The bank reader and the LIVE predecoder must interpret notes, locks
+ * and packed events identically. */
+#ifndef S3_LIVE
+__attribute__((always_inline)) static inline
+#else
+static
+#endif
+int read_pattern(rd *r, seq_pat *p, uint32_t ver)
+{
+    PY();
+    p->steps = (uint16_t)r16(r); p->n = (uint16_t)r16(r); p->nlock = (uint8_t)(ver >= 2 ? r8(r) : 0u);
+    uint32_t md = ver >= 15 ? r8(r) : 0u, nb = ver >= 15 ? r16(r) : 0u;
+#ifdef S3_LIVE
+    if (r->bad || p->steps < 1 || p->steps > SEQ_MAXSTEPS || p->n > SEQ_PATEV ||
+        p->nlock > SEQ_LOCKS || md > 1u || (ver >= 15 && (nb > r->len - r->n ||
+        (md == 0u && nb != 8u * p->n)))) {
+        p->n = p->nlock = 0; p->steps = 16; return -1;
+    }
+#endif
+    if (md == 1u) {                               /* 15: packed (their bytes: nb, checked above) */
+        rd sub = sub_of(r, nb);
+        if (ev_unpack(&sub, p, p->n) || sub.n != nb) { p->n = 0; p->nlock = 0; return -1; }
+        r->n += nb;
+    } else for (int e = 0; e < p->n; e++) {
+        p->ev[e].tick = (uint16_t)r16(r); p->ev[e].len = (uint16_t)r16(r);
+        p->ev[e].note = (uint8_t)(r8(r) & 127u); p->ev[e].vel = (uint8_t)(r8(r) & 127u);
+        p->ev[e].cond = (uint8_t)(ver >= 2 ? r8(r) : SEQ_ALWAYS);
+        uint32_t ra = ver >= 2 ? r8(r) : 1u, rn = ra & 7u; p->ev[e].ratchet = (uint8_t)((rn < 1 ? 1 : rn > 4 ? 4 : rn) | (ra & 0x70u));   /* (+ ACCENT, SLIDE) */
+        if ((e & 31) == 31) PY();
+    }
+    for (int l = 0; l < p->nlock; l++) { p->lk[l].step = (uint8_t)r8(r); p->lk[l].param = (uint8_t)(r8(r) & 63u); p->lk[l].value = (uint8_t)r8(r); }
+    if (ver < 12) p->nlock = 0;                   /* (locks of another sound model) */
+    /* kept sorted, as the sequencer needs (a foreign file might not be) */
+    for (int a = 1; a < p->n; a++) { seq_ev ea = p->ev[a]; int b = a; while (b > 0 && p->ev[b - 1].tick > ea.tick) { p->ev[b] = p->ev[b - 1]; b--; } p->ev[b] = ea; }
+#ifdef S3_LIVE
+    if (r->bad) { p->n = p->nlock = 0; p->steps = 16; return -1; }
+#endif
+    return 0;
+}
+#ifdef S3_LIVE
+#include "project_live.inc"
+#endif
+
 static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_only)
 {
     uint32_t len = r.len;
     uint32_t ver;
     if (r32(&r) != PMAGIC || (ver = r8(&r)) < 1u || ver > PVERSION) return -1;
     const uint32_t evb = ver >= 2 ? 8u : 6u;
+    const int np = ver >= 12 ? GB_NPARAM : ver >= 5 ? 24 : 16;
+    uint32_t count;
+#ifdef S3_SET
+    /* The entire RAM file passed the dry run in project_set_prepare.
+     * Its owner holds the bytes until LOAD_REST returns. Re-parsing every
+     * hidden pattern here can cost a whole DMA half on a dense track. */
+    if (check_only == LOAD_SET && ver == 17u && r.p) goto ready_set;
+#endif
     /* read it all into place only once it has checked out: first a dry run over the bytes */
     rd chk = r;
     rf(&chk);
-    const int np = ver >= 12 ? GB_NPARAM : ver >= 5 ? 24 : 16;
     for (int t = 0; t < PRJ_NTRK; t++) { chk.n += 4 + 4 * (uint32_t)np + 16 + 3; }
-    uint32_t count = r16(&chk);
+    count = r16(&chk);
     for (uint32_t c = 0; c < count && !chk.bad; c++) {
         uint32_t t = r8(&chk), i = r8(&chk), steps = r16(&chk), n = r16(&chk), nl = ver >= 2 ? r8(&chk) : 0u;
         if (t >= PRJ_NTRK || i >= PRJ_NPAT || steps < 1 || steps > SEQ_MAXSTEPS || n > SEQ_PATEV || nl > SEQ_LOCKS) return -1;
@@ -322,7 +401,22 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
         }
     }
     if (chk.bad || chk.n > len) return -1;
+#ifdef S3_LIVE
+    /* A second pass may fill inactive data while the staged loop plays.
+     * Leave every evolving audio, clock and playing-pattern value alone. */
+    if (check_only == LOAD_REST) {
+        if (ver != 17u) return -1;
+        r.n = SCENE_TRACKS;
+        goto patterns;
+    }
+#ifdef S3_SET
+ready_set:
+#endif
+    if (check_only > 0) return 0;
+    int staged = check_only == LOAD_SCENE || check_only == LOAD_SET;
+#else
     if (check_only) return 0;
+#endif
     /* the real load */
     seq_play(q, 0);
     seq_set_bpm(q, rf(&r));
@@ -334,6 +428,13 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
         p->poly = (uint8_t)r8(&r); p->unison = (uint8_t)r8(&r); p->protect = (uint8_t)r8(&r);
         if (!p->poly) p->poly = 1;
         if (!p->unison) p->unison = 1;
+#ifdef S3_LIVE
+        if (staged) {
+            if (ver != 17u || !r.p || r.n + sizeof p->p > r.len) return -1;
+            memcpy(p->p, r.p + r.n, sizeof p->p);
+            r.n += sizeof p->p;
+        } else
+#endif
         for (int i = 0; i < np; i++) { float f = clamp01(rf(&r)); if (i < GB_NPARAM) p->p[i] = f; }
         if (ver < 12) gb_patch_default(p, p->engine);   /* (another sound model: its values mean nothing here) */
         { float lv = clamp01(rf(&r)); if (ver < 17u && p->engine == ENG_DRUM) lv *= (1.0f / 3.0f); sm_set(&k->level, lv); }   /* (3.4.0: the kits 3 x louder; a project from before as it sounded) */
@@ -347,38 +448,43 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
         q->t[t].cur = (uint8_t)(cu < SEQ_NPAT ? cu : 0); q->t[t].next = SEQ_NONE;
         for (int i = 0; i < SEQ_NPAT; i++) { q->t[t].pat[i].n = 0; q->t[t].pat[i].nlock = 0; q->t[t].pat[i].steps = 16; }
     }
+#ifdef S3_LIVE
+patterns:
+#endif
     count = r16(&r);
+#ifdef S3_LIVE
+    if (r.bad) return -1;
+#endif
     for (uint32_t c = 0; c < count; c++) {
         uint32_t t = r8(&r), i = r8(&r);
-        if (t >= SEQ_NTRK || i >= SEQ_NPAT) {         /* a track or a pattern this firmware does not have: passed over */
+#ifdef S3_LIVE
+        if (r.bad || t >= PRJ_NTRK || i >= PRJ_NPAT) return -1;
+#endif
+        if (t >= SEQ_NTRK || i >= SEQ_NPAT
+#ifdef S3_LIVE
+            || (check_only == LOAD_REST && i == q->t[t].cur)
+#ifdef S3_SET
+            || (check_only == LOAD_SET && i != q->t[t].cur)
+#endif
+#endif
+            ) {         /* a track or a pattern this firmware does not have: passed over */
             r16(&r); uint32_t n = r16(&r), nl = ver >= 2 ? r8(&r) : 0u;
             if (ver >= 15) { r8(&r); r.n += r16(&r) + nl * 3u; }
             else r.n += n * evb + nl * 3u;
             continue;
         }
         seq_pat *p = &q->t[t].pat[i];
-        PY();
-        p->steps = (uint16_t)r16(&r); p->n = (uint16_t)r16(&r); p->nlock = (uint8_t)(ver >= 2 ? r8(&r) : 0u);
-        uint32_t md = ver >= 15 ? r8(&r) : 0u, nb = ver >= 15 ? r16(&r) : 0u;
-        if (md == 1u) {                               /* 15: packed (their bytes: nb, checked above) */
-            rd sub = sub_of(&r, nb);
-            if (ev_unpack(&sub, p, p->n) || sub.n != nb) { p->n = 0; p->nlock = 0; return -1; }
-            r.n += nb;
-        } else for (int e = 0; e < p->n; e++) {
-            p->ev[e].tick = (uint16_t)r16(&r); p->ev[e].len = (uint16_t)r16(&r);
-            p->ev[e].note = (uint8_t)(r8(&r) & 127u); p->ev[e].vel = (uint8_t)(r8(&r) & 127u);
-            p->ev[e].cond = (uint8_t)(ver >= 2 ? r8(&r) : SEQ_ALWAYS);
-            uint32_t ra = ver >= 2 ? r8(&r) : 1u, rn = ra & 7u; p->ev[e].ratchet = (uint8_t)((rn < 1 ? 1 : rn > 4 ? 4 : rn) | (ra & 0x70u));   /* (+ ACCENT, SLIDE) */
-            if ((e & 31) == 31) PY();
-        }
-        for (int l = 0; l < p->nlock; l++) { p->lk[l].step = (uint8_t)r8(&r); p->lk[l].param = (uint8_t)(r8(&r) & 63u); p->lk[l].value = (uint8_t)r8(&r); }
-        if (ver < 12) p->nlock = 0;                   /* (locks of another sound model) */
-        /* kept sorted, as the sequencer needs (a foreign file might not be) */
-        for (int a = 1; a < p->n; a++) { seq_ev ea = p->ev[a]; int b = a; while (b > 0 && p->ev[b - 1].tick > ea.tick) { p->ev[b] = p->ev[b - 1]; b--; } p->ev[b] = ea; }
+        if (read_pattern(&r, p, ver)) return -1;
     }
     q->song_n = 0; q->song_len = 0; q->song_play = 0; q->song_rec = 0;
     if (ver >= 2) {
         uint32_t sn = r16(&r), sl = r16(&r);
+#ifdef S3_LIVE
+        if (r.bad || sn > SEQ_SONG) return -1;
+#ifdef S3_SET
+        if (check_only == LOAD_SET) { r.n += sn * (3u + PRJ_NTRK); sn = sl = 0; }
+#endif
+#endif
         for (uint32_t i = 0; i < sn; i++) {
             seq_song_ev *e = &q->song[i];
             e->bar = (uint16_t)r16(&r); e->mute = (uint8_t)r8(&r);
@@ -386,6 +492,9 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
         }
         q->song_n = (uint16_t)sn; q->song_len = (uint16_t)sl;
     }
+#ifdef S3_LIVE
+    if (check_only == LOAD_REST) { r.n += SCENE_MIX; goto sounds; }
+#endif
     if (ver >= 3) {
         uint32_t dd = r8(&r);
         float fb = rf(&r), rv = rf(&r);
@@ -446,15 +555,24 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     if (ver >= 10) for (int i = 0; i < 8; i++) { uint32_t a = r8(&r); if (x) x->midi[i] = (uint8_t)a; }
     /* the patterns' own sounds kept apart (11): read into x->ps, ps_mask says which (the others: the track's, the
      * firmware fills them once it has the track's sound whole: its gain, its preset) */
+#ifdef S3_LIVE
+sounds:
+#endif
     if (x) memset(x->ps_mask, 0, sizeof x->ps_mask);
     if (ver >= 11) for (int t = 0; t < SEQ_NTRK; t++) {
         uint32_t m = r16(&r);
         for (int i = 0; i < 16; i++) if ((m >> i) & 1u) {
             uint32_t n = (ver >= 13 ? PS_BYTES : ver >= 12 ? PS_BYTES12 : 31u) + (t == PS_DRUM ? PS_DRUM_BYTES : 0u);
+#ifdef S3_SET
+            if (check_only == LOAD_SET) { r.n += n; continue; }
+#endif
             PY();
             if (ver >= 12 && x && x->ps && i < SEQ_NPAT && r.n + n <= r.len) {
                 uint8_t b[PS_BYTES + PS_DRUM_BYTES]; rd sb = sub_of(&r, n);
                 for (uint32_t k = 0; k < n && k < sizeof b; k++) b[k] = (uint8_t)r8(&sb);
+#ifdef S3_LIVE
+                if (sb.bad) return -1;
+#endif
                 if (n <= sizeof b && ps_read(x->ps, t, i, b, n, ver < 13)) x->ps_mask[t] |= (uint16_t)(1u << i);
             }
             r.n += n;
@@ -466,6 +584,12 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     for (int i = 0; i < 8; i++) { uint32_t v = ver >= 13 ? r8(&r) : 0xFFu; if (x) x->tex[i] = (uint8_t)v; }
     for (int i = 0; i < 4; i++) { uint32_t v = ver >= 14 ? r8(&r) : 0xFFu; if (x) x->fxv[i] = (uint8_t)v; }
     if (x) { memset(x->keep_got, 0, sizeof x->keep_got); memset(x->pscur_got, 0, sizeof x->pscur_got); }
+#ifdef S3_SET
+    if (check_only == LOAD_SET) {
+        if (q->hist) q->hist->n_undo = q->hist->n_redo = 0;
+        return r.bad || r.n > len ? -1 : 0;
+    }
+#endif
     if (ver >= 16) for (int t = 0; t < SEQ_NTRK; t++) {   /* 16: the current patterns and their sounds as last saved */
         uint32_t fl = r8(&r), cur = q->t[t].cur;
         PY();
@@ -474,6 +598,9 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
             if (x && x->ps && r.n + n <= r.len) {
                 uint8_t b[PS_BYTES + PS_DRUM_BYTES]; rd sb = sub_of(&r, n);
                 for (uint32_t k = 0; k < n; k++) b[k] = (uint8_t)r8(&sb);
+#ifdef S3_LIVE
+                if (sb.bad) return -1;
+#endif
                 if (ps_read(x->ps, t, (int)cur, b, n, 0)) x->pscur_got[t] = 1;
             }
             r.n += n;
@@ -481,6 +608,12 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
         if (fl & 2u) {
             seq_pat tmp, *k = x && x->keep ? &x->keep[t] : &tmp;
             k->steps = (uint16_t)r16(&r); k->n = (uint16_t)r16(&r); k->nlock = (uint8_t)r8(&r);
+#ifdef S3_LIVE
+            /* A dry run cannot vouch for a later failed flash read. */
+            if (r.bad || !k->steps || k->steps > SEQ_MAXSTEPS || k->n > SEQ_PATEV || k->nlock > SEQ_LOCKS) {
+                k->steps = 16; k->n = k->nlock = 0; return -1;
+            }
+#endif
             for (int e = 0; e < k->n; e++) {
                 k->ev[e].tick = (uint16_t)r16(&r); k->ev[e].len = (uint16_t)r16(&r);
                 k->ev[e].note = (uint8_t)(r8(&r) & 127u); k->ev[e].vel = (uint8_t)(r8(&r) & 127u); k->ev[e].cond = (uint8_t)r8(&r);
@@ -499,6 +632,9 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     if (ver < 12 && x) for (int t = 0; t < SEQ_NTRK; t++) x->preset[t] = 0xFF;   /* (another list of sounds) */
     if (ver < 13 && x) for (int t = 0; t < SEQ_NTRK; t++)   /* (the 7 bits of format 3, 0x80 edited) */
         x->preset16[t] = (uint16_t)(x->preset[t] == 0xFF ? 0xFFFFu : (x->preset[t] & 0x7Fu) | (x->preset[t] & 0x80u ? 0x8000u : 0u));
+#ifdef S3_LIVE
+    if (r.bad || r.n > len) return -1;
+#endif
     if (q->hist) q->hist->n_undo = q->hist->n_redo = 0;
     return 0;
 }
@@ -511,5 +647,55 @@ int project_load_from(seq_t *q, gb_sound *s, project_extra *x, project_fetch fet
 {
     uint8_t cache[256] __attribute__((aligned(4))); uint32_t cat = 0xFFFFFF00u;
     rd r = { 0, 0, len, 0, 0, fetch, cache, &cat };
+#ifdef S3_LIVE
+    check_only = !!check_only;
+#endif
     return load_body(q, s, x, r, check_only);
 }
+
+#ifdef S3_LIVE
+#ifdef S3_SET
+int project_set_prepare(uint8_t *buf, uint32_t len)
+{
+    rd r = {buf,0,len,0,0,0,0,0};
+    if (load_body(0,0,0,r,1)) return -1;
+    if (buf[4] == 17u) scene_clamp(buf);
+    return 0;
+}
+int project_set_start(seq_t *q, gb_sound *s, project_extra *x, const uint8_t *buf, uint32_t len)
+{
+    rd r = {buf,0,len,0,0,0,0,0};
+    return load_body(q,s,x,r,buf[4] == 17u ? LOAD_SET : 0);
+}
+int project_set_rest(seq_t *q, gb_sound *s, project_extra *x, const uint8_t *buf, uint32_t len)
+{
+    rd r = {buf,0,len,0,0,0,0,0};
+    return buf[4] == 17u ? load_body(q,s,x,r,LOAD_REST) : 0;
+}
+#endif
+int project_live_activate(seq_t *q, gb_sound *s, project_extra *x, const project_scene *sc)
+{
+    if (!sc || sc->sound[4] != 17u) return -1;
+    for (int t=0; t<SEQ_NTRK; t++) {
+        const seq_pat *p = sc->pat + t;
+        if (!p->steps || p->steps > SEQ_MAXSTEPS || p->n > SEQ_PATEV || p->nlock > SEQ_LOCKS) return -1;
+    }
+    rd r = {sc->sound, 0, SCENE_BYTES, 0, 0, 0, 0, 0};
+    if (load_body(q,s,x,r,LOAD_SCENE)) return -1;
+    for (int t=0; t<SEQ_NTRK; t++) {
+        seq_pat *dest = &q->t[t].pat[q->t[t].cur];
+        const seq_pat *src = sc->pat + t;
+        dest->n = src->n; dest->steps = src->steps; dest->nlock = src->nlock;
+        memcpy(dest->ev,src->ev,src->n*sizeof(seq_ev));
+        memcpy(dest->lk,src->lk,src->nlock*sizeof(seq_lock));
+    }
+    return 0;
+}
+
+int project_live_rest(seq_t *q, gb_sound *s, project_extra *x, project_fetch fetch, uint32_t len)
+{
+    uint8_t cache[256] __attribute__((aligned(4))); uint32_t cat = 0xFFFFFF00u;
+    rd r = { 0, 0, len, 0, 0, fetch, cache, &cat };
+    return load_body(q, s, x, r, LOAD_REST);
+}
+#endif

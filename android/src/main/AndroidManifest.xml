@@ -1,12 +1,46 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true"/>
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <uses-feature android:name="android.software.midi" android:required="false"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+    <!-- The fine + coarse requirement starts at API 31. On those devices
+         scanning uses Nearby Devices alone, never a location permission. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"
+        tools:ignore="CoarseFineLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <application android:label="SLOOP Projects" android:allowBackup="false" android:icon="@drawable/icon"
-        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+        android:fullBackupContent="false" android:dataExtractionRules="@xml/local_library" tools:targetApi="s"
+        android:theme="@style/Sloop" android:usesCleartextTraffic="false">
+        <service android:name=".LiveService" android:exported="false" android:stopWithTask="true"
+            android:foregroundServiceType="connectedDevice"/>
+        <activity android:name=".RecordActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+        <activity android:name=".SloopCourseActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+        <activity android:name=".TrainerActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+        <activity android:name=".SchoolActivity" android:exported="false"/>
+        <activity android:name=".ProjectCoachActivity" android:exported="false"/>
+        <activity android:name=".JamActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+        <activity android:name=".SavedMidiActivity" android:exported="false"/>
+        <activity android:name=".DriveActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+        <activity android:name=".ProgressActivity" android:exported="false"/>
+        <activity android:name=".RenderActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
+        <activity android:name=".MissionActivity" android:exported="false"/>
+        <activity android:name=".MusicFolderActivity" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

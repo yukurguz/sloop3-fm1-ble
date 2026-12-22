@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from fm1 import (APP, AREA_SIZE, BODY, HEADER, RADIO, HASH, PAGE, PREVIOUS_BUILD, BLE1_BUILD,
+from fm1 import (APP, AREA_SIZE, BODY, HEADER, RADIO, CORE_HASH, HASH, PAGE, PREVIOUS_BUILD, BLE1_BUILD,
                  Snapshot, changed, check_plan, digest, ranges, require)
 
 
@@ -27,8 +27,8 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf8'))
 
 
-def receipt(snap):
-    return dict(format='fm1-rollback-v1', build=HASH['fw.area'],
+def receipt(snap, build=None):
+    return dict(format='fm1-rollback-v1', build=build or HASH['fw.area'],
                 unit=digest('|'.join(snap.unit).encode()), sha256=digest(snap.raw))
 
 
@@ -37,7 +37,8 @@ def open_copy(ticket):
     snap = Snapshot.load(ticket.parent/'before')
     snap.verify(Snapshot.load(ticket.parent/'repeat'))
     info = receipt(snap)
-    require(read_json(ticket) in (info, dict(info, build=PREVIOUS_BUILD), dict(info, build=BLE1_BUILD)),
+    require(read_json(ticket) in (info, dict(info, build=PREVIOUS_BUILD), dict(info, build=BLE1_BUILD),
+                                   dict(info, build=CORE_HASH['fw.area'])),
             'Содержимое резервной копии изменилось.')
     return snap
 
@@ -75,19 +76,20 @@ def outside_phase(image, pages):
     return digest(b''.join(image.raw[p:p+PAGE] for p in HEADER + BODY + RADIO if p not in affected))
 
 
-def record_pending(ticket, baseline, phase):
+def record_pending(ticket, baseline, phase, build=None):
     # Only a phase actually about to be sent can need torn-sector recovery.
-    persist(ticket.parent/'pending.json', dict(backup=receipt(baseline),
+    persist(ticket.parent/'pending.json', dict(backup=receipt(baseline, build),
             phase=list(phase.allowed), pages=list(phase.pages),
             unchanged=outside_phase(phase.original, phase.pages)))
 
 
-def interrupted(ticket, baseline, current):
+def interrupted(ticket, baseline, current, build=None):
     flag = ticket.parent/'pending.json'
     if not flag.exists():
         return False
     state = read_json(flag)
-    require(state.get('backup') == receipt(baseline), 'Неверная отметка прерванной записи.')
+    require(state.get('backup') == receipt(baseline, build),
+            'Неверная отметка прерванной записи. Используйте ту же версию установщика.')
     active = tuple(state['phase'])
     require(active in (BODY, HEADER, RADIO), 'Неизвестный этап записи.')
     # A run erase can leave any prefix or the whole run erased. Bind all
@@ -100,7 +102,7 @@ def interrupted(ticket, baseline, current):
 
 
 class Transaction:
-    def __init__(self, root: Path, device, images_for, progress):
+    def __init__(self, root: Path, device, images_for, progress, milestone=None):
         root.mkdir(parents=True, exist_ok=True)
         require(shutil.disk_usage(root).free >= 32*1024*1024, 'Для копий требуется 32 МиБ на диске.')
         stamp = datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ-')
@@ -109,6 +111,7 @@ class Transaction:
         self.ticket = self.folder/'rollback.json'
         self.recovery = None
         self.started = False
+        self.milestone = milestone or (lambda percent, label: None)
 
     def log(self, msg):
         with (self.folder/'operation.log').open('a', encoding='utf8') as out:
@@ -121,15 +124,21 @@ class Transaction:
         require(action in ('backup', 'install', 'rollback') and
                 (action == 'rollback') == (source is not None), 'Неизвестная операция.')
         backup = open_copy(source) if source else None
+        self.milestone(0, 'Чтение 1 из 2. Оставьте USB и питание подключёнными.')
         self.log('Читаю память FM-1. Первое чтение из двух.')
         initial = self.device.read(self.folder/'before')
+        self.milestone(10, 'Чтение 2 из 2. Сверяю копию.')
         self.log('Проверяю второе чтение и контрольные суммы.')
         initial.verify(self.device.read(self.folder/'repeat'))
         self.log('Проверена полная копия 1 МиБ. SHA-256 '+digest(initial.raw))
+        self.milestone(20, 'Проверяю образы, версию и точку отката.')
         images = self.images_for(initial.meta['chip key'])
+        build = CORE_HASH['fw.area'] if images.test2 else HASH['fw.area']
+        self.from_version = images.version(initial.raw)
+        self.log('На FM-1 · '+self.from_version)
         healthy = images.healthy(initial.raw)
         if healthy:
-            persist(self.ticket, receipt(initial))
+            persist(self.ticket, receipt(initial, build))
             open_copy(self.ticket).verify(initial)
             self.log('Создана точка отката rollback.json.')
         else:
@@ -137,10 +146,12 @@ class Transaction:
         if action == 'backup':
             return 'backup' if healthy else 'dump'
 
-        recovery = bool(source and interrupted(source, backup, initial))
+        recovery = bool(source and interrupted(source, backup, initial, build))
         final = images.target(initial, backup, recovery)
         target_ble = final.raw[APP:APP+AREA_SIZE] != images.stock
         require(images.healthy(final.raw), 'В копии повреждён модуль BLE.')
+        self.to_version = images.version(final.raw)
+        self.log('Цель · '+self.to_version)
         phases = plan(initial, final, target_ble)
         if not phases:
             if recovery:
@@ -154,21 +165,30 @@ class Transaction:
         baseline = backup or initial
         for step in phases:
             self.log(f'{step.name} · {len(step.pages)} сект. · {ranges(step.pages)}')
+        self.milestone(25, 'Проверьте версию, область записи и ID. Отмена ещё возможна.')
         if not consent(initial, phases, self.folder, target_ble):
             self.log('Отменено до записи.')
             return 'cancelled'
 
         for i, step in enumerate(phases, 1):
+            def stage(part, message):
+                done = 3*(i-1) + part
+                self.milestone(25 + 74*done//(3*len(phases)),
+                               f'{i}/{len(phases)} · {step.name} · {message}')
             folder = self.folder/f'phase-{i}'
             folder.mkdir()
+            stage(0, 'Повторная проверка устройства')
             self.log(f'Этап {i} из {len(phases)}. {step.name}. Не отключайте питание.')
             baseline.verify(open_copy(self.recovery))
             step.original.verify(self.device.read(folder/'check'))
-            record_pending(self.recovery, baseline, step)
+            record_pending(self.recovery, baseline, step, build)
+            stage(1, f'Запись {len(step.pages)} сект. Не выключайте FM-1.')
             self.started = True
             self.device.write(folder, step.original, step.target, step.allowed)
+            stage(2, 'Читаю и сравниваю весь 1 МиБ')
             step.target.verify(self.device.read(folder/'verify'))
             self.log('Образ прочитан целиком и совпал с ожидаемым.')
+        self.milestone(99, 'Закрываю журнал после проверки.')
         (self.recovery.parent/'pending.json').unlink()
         self.log('Проверка завершена. Изменено секторов — '+str(len(changed(initial.raw, final.raw))))
         return 'done'

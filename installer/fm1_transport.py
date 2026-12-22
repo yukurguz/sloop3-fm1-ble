@@ -10,8 +10,8 @@ from fm1 import IDENTITY, Snapshot, Refused, checked, check_plan, ranges, requir
 
 PROMPT = b'Type "yes" to write: '
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-NO_READ = ('Нет проверенной копии. Проверьте подключение одного FM-1 в DOWNLOAD MODE, '
-           'кабель и разрешение Windows для M-Flasher.')
+NO_READ = ('Чтение не удалось. Нужны один FM-1 в DOWNLOAD MODE, USB с передачей данных '
+           'и разрешение Windows для M-Flasher. Порядок входа через PLAY/STOP описан в README.txt.')
 
 
 def check_prompt(buf, original, pages):

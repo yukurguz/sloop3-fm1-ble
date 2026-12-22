@@ -22,6 +22,9 @@ typedef struct { uint8_t used, engine, kind; int8_t trans; char name[12]; uint8_
 
 void us_from_bytes(const uint8_t *bank, int n);             /* (power-on) the names and which are used, from the bank's bytes */
 int us_used(int k);
+#ifdef S3_SET
+uint16_t us_gain(int k);
+#endif
 extern uint16_t us_fav[US_NFAV];                            /* your favourites (SLOOP 2.7's): first in PRESETS */
 extern uint8_t us_theme[40];                                /* your theme's bytes (checked where it is used: fw/main.c) */
 void us_fav_put(uint8_t *bank);                             /* the favourites and the theme into a bank's bytes of US_FILE, before a save */

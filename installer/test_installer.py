@@ -11,9 +11,9 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from fm1 import (APP, BODY, PAGE, RADIO, HEADER, SLOT, END, SAMPLES,
-                 Snapshot, Refused, check_plan, load_images)
-from prepare import DATA, ROOT, prepare
+from fm1 import (APP, BODY, PAGE, RADIO, HEADER, SLOT, END, SAMPLES, AREA_SIZE, CORE_HASH, HASH,
+                 Snapshot, Refused, check_plan, load_core)
+from prepare import DATA, ROOT, CORE, TEST2, prepare
 from simulator import VirtualFM1, FAKE_KEY, stock, save, exercise, allow, PowerLoss
 from fm1_transport import MFlasher, FLAGS
 from fm1_transaction import Transaction, open_copy, plan, interrupted, record_pending
@@ -31,9 +31,14 @@ class FakeProcess(MFlasher):
 class Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.images = load_images(DATA, FAKE_KEY)
+        cls.images = load_core(DATA, FAKE_KEY)
         cls.base = stock(cls.images)
         cls.installed = cls.images.target(cls.base)
+        initial = bytearray(cls.base.raw)
+        initial[APP:APP+AREA_SIZE] = cls.images.test2
+        with zipfile.ZipFile(TEST2) as z:
+            initial[SLOT:END] = z.read('projects.slot')
+        cls.test2 = cls.base.replace(initial)
 
     def setUp(self):
         work = tempfile.TemporaryDirectory(prefix='FM1 тест ')
@@ -46,6 +51,95 @@ class Tests(unittest.TestCase):
 
     def test_simulated_install_rollback_powercuts(self):
         exercise(DATA, lambda msg: None)
+
+    def test_test2_upgrade_rollback_and_reinstallation(self):
+        self.sim.image = self.test2
+        tr = self.transaction()
+        self.assertEqual('done', tr.run('install', allow))
+        self.assertEqual('BLE test.2', tr.from_version)
+        self.assertEqual('BT Core 1C · CRC 39AD', tr.to_version)
+        self.assertEqual(CORE_HASH['fw.area'], json.loads(tr.ticket.read_text())['build'])
+        self.test2.verify(open_copy(tr.ticket))
+        self.installed.verify(self.sim.image)
+        self.assertEqual('unchanged', self.transaction().run('install', self.fail))
+        self.assertEqual(self.sim.writes, [RADIO, BODY, HEADER])
+        rollback = self.transaction()
+        self.assertEqual('done', rollback.run('rollback', allow, tr.ticket))
+        self.assertEqual('BLE test.2', rollback.to_version)
+        self.test2.verify(self.sim.image)
+
+    def test_test2_legacy_receipt(self):
+        tr = self.transaction()
+        self.assertEqual('backup', tr.run('backup', self.fail))
+        info = json.loads(tr.ticket.read_text())
+        tr.ticket.write_text(json.dumps(dict(info, build=HASH['fw.area'])))
+        self.sim.image = self.installed
+        self.assertEqual('done', self.transaction().run('rollback', allow, tr.ticket))
+        self.base.verify(self.sim.image)
+
+    def test_test2_powercuts_both_directions(self):
+        for before in (self.test2, self.installed):
+            for n in (1, 2, 3):
+                self.sim = VirtualFM1(before, cut=n)
+                tx = self.transaction()
+                if before is self.installed:
+                    good = self.transaction(VirtualFM1(self.test2))
+                    good.run('backup', self.fail)
+                    action, source = 'rollback', good.ticket
+                else:
+                    action, source = 'install', None
+                with self.assertRaises(PowerLoss):
+                    tx.run(action, allow, source)
+                self.sim.cut = 0
+                self.assertEqual('done', self.transaction().run('rollback', allow, tx.recovery))
+                self.test2.verify(self.sim.image)
+
+    def test_mixed_or_unknown_radio_refused(self):
+        good = self.transaction()
+        good.run('backup', self.fail)
+        for source, other in ((self.test2, self.installed), (self.installed, self.test2)):
+            raw = bytearray(source.raw)
+            raw[SLOT:END] = other.raw[SLOT:END]
+            self.sim.image = source.replace(raw)
+            with self.assertRaises(Refused):
+                self.transaction().run('install', self.fail)
+            with self.assertRaises(Refused):
+                self.transaction().run('rollback', self.fail, good.ticket)
+        self.assertFalse(self.sim.writes)
+
+    def test_core_files_modified(self):
+        for name in ('projects.slot', 'base/fw.area'):
+            trial = self.root/name.replace('/','-')
+            (trial/'base').mkdir(parents=True)
+            for key in ('projects.slot', 'base/fw.area'):
+                buf = bytearray((CORE/key).read_bytes())
+                if key == name:
+                    buf[-1] ^= 1
+                (trial/key).write_bytes(buf)
+            with self.assertRaises(Refused):
+                prepare(DATA, TEST2, self.root/'output', trial)
+        self.assertFalse((self.root/'output').exists())
+
+    def test_progress_monotonic_and_real(self):
+        transitions = []
+        tx = self.transaction()
+        tx.milestone = lambda p, s: transitions.append((p, len(self.sim.writes), s))
+        self.assertEqual('done', tx.run('install', allow))
+        self.assertEqual([p for p, _, _ in transitions],
+                         [0, 10, 20, 25, 25, 33, 41, 49, 57, 66, 74, 82, 90, 99])
+        self.assertEqual([n for _, n, s in transitions if 'Читаю и сравниваю' in s], [1, 2, 3])
+
+    def test_progress_stops_on_torn_write(self):
+        self.sim.cut = 2
+        steps = []
+        tx = self.transaction()
+        tx.milestone = lambda p, s: steps.append((p, s))
+        with self.assertRaises(PowerLoss):
+            tx.run('install', allow)
+        self.assertTrue(tx.started)
+        self.assertIn('Запись', steps[-1][1])
+        self.assertTrue(all(p < 99 for p, s in steps))
+        self.assertTrue((tx.ticket.parent/'pending.json').is_file())
 
     def test_power_cut_at_every_sector_both_directions(self):
         ticket = self.root/'rollback.json'
@@ -97,20 +191,23 @@ class Tests(unittest.TestCase):
                 time.sleep(.01)
             self.assertFalse(window.busy)
         with patch.object(gui, 'BACKUPS', self.root), patch.object(gui, 'MFlasher',
-                return_value=self.sim) as make_device, patch.object(gui, 'load_images', return_value=self.images), \
+                return_value=self.sim) as make_device, patch.object(gui, 'load_core', return_value=self.images), \
                 patch.object(gui.messagebox, 'showerror') as error, \
                 patch.object(gui.simpledialog, 'askstring', side_effect=[None, 'XXXX', 'CDEF', 'CDEF']):
             window = gui.Window(root)
             click(0)
             make_device.assert_not_called()
             self.assertEqual(window.status['text'], gui.RESULTS['test'])
+            self.assertEqual(window.percent['text'], '100%')
             click(1)
             ticket = next(self.root.glob('*/rollback.json'))
             click(2)
             click(2)
             self.assertFalse(self.sim.writes)
+            self.assertEqual(window.percent['text'], '25%')
             click(2)
             self.installed.verify(self.sim.image)
+            self.assertEqual(window.percent['text'], '100%')
             with patch.object(gui.filedialog, 'askopenfilename', return_value=str(ticket)):
                 click(3)
             self.base.verify(self.sim.image)
